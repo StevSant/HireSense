@@ -15,6 +15,7 @@ from hiresense.submission.api import router as submission_router
 from hiresense.submission.api.dependencies import get_submission_provider
 from hiresense.submission.api.provider import SubmissionProvider
 from hiresense.submission.domain import (
+    MALFORMED_AGENT_ACTION_REASON,
     AgentContext,
     EscalateAction,
     SubmissionService,
@@ -29,6 +30,8 @@ class _Agent:
         self.action = action or SubmitAction(selector="#go", dry_run=True)
 
     async def next_action(self, *, observation, context):
+        if isinstance(self.action, Exception):
+            raise self.action
         return self.action
 
 
@@ -356,3 +359,46 @@ async def test_observe_is_refused_once_a_human_abandoned_the_attempt(harness):
     assert stored.status is SubmissionStatus.ABANDONED
     assert stored.escalation_reason is None
     assert tape.json() == []
+
+
+# --- #277: observe's 404 means "no such attempt", nothing else ---------------
+
+
+def _validation_error():
+    try:
+        SubmitAction.model_validate({})
+    except ValueError as exc:  # pydantic.ValidationError is a ValueError
+        return exc
+    raise AssertionError("expected a validation error")
+
+
+async def test_a_malformed_agent_action_escalates_instead_of_answering_404(harness):
+    build, repo, _ = harness
+    app, _ = build(action=_validation_error())
+    async with _client(app) as client:
+        created = await client.post("/submission/enqueue", json=_enqueue_body())
+        attempt_id = created.json()["id"]
+        fence = await _fence(client)
+        observed = await client.post(
+            f"/submission/attempts/{attempt_id}/observe",
+            headers=fence,
+            json={"observation": {"url": "https://x.test", "title": "t", "fields": []}},
+        )
+        tape = await client.get(f"/submission/attempts/{attempt_id}/events")
+    assert observed.status_code == 200
+    assert observed.json()["kind"] == "escalate"
+    stored = repo.get(uuid.UUID(attempt_id))
+    assert stored.status is SubmissionStatus.ESCALATED
+    assert stored.escalation_reason == MALFORMED_AGENT_ACTION_REASON
+    assert [e["kind"] for e in tape.json()] == ["escalate"]
+
+
+async def test_observe_on_a_missing_attempt_is_still_404(harness):
+    build, _, _ = harness
+    app, _ = build()
+    async with _client(app) as client:
+        resp = await client.post(
+            f"/submission/attempts/{uuid.uuid4()}/observe",
+            json={"observation": {"url": "https://x.test", "title": "t", "fields": []}},
+        )
+    assert resp.status_code == 404

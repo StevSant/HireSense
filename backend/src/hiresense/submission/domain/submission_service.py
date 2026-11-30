@@ -19,7 +19,11 @@ from hiresense.submission.domain.agent_action import (
 from hiresense.submission.domain.agent_context import AgentContext
 from hiresense.submission.domain.answer_source import AnswerSource
 from hiresense.submission.domain.attempt_not_escalated import AttemptNotEscalated
+from hiresense.submission.domain.attempt_not_found import AttemptNotFound
 from hiresense.submission.domain.attempt_not_leased import AttemptNotLeased
+from hiresense.submission.domain.malformed_agent_action_reason import (
+    MALFORMED_AGENT_ACTION_REASON,
+)
 from hiresense.submission.domain.mechanical_event_kinds import MECHANICAL_EVENT_KINDS
 from hiresense.submission.domain.page_observation import PageObservation
 from hiresense.submission.domain.ports.answer_bank_port import AnswerBankPort
@@ -257,7 +261,7 @@ class SubmissionService:
         """
         attempt = await asyncio.to_thread(self._repo.get, attempt_id)
         if attempt is None:
-            raise ValueError(f"Submission attempt {attempt_id} not found")
+            raise AttemptNotFound(attempt_id)
         if not self._holds(attempt, lease_token):
             raise AttemptNotLeased(attempt_id)
 
@@ -266,7 +270,7 @@ class SubmissionService:
                 attempt.model_copy(update={"status": SubmissionStatus.IN_PROGRESS}), lease_token
             )
 
-        action = await self._agent.next_action(observation=observation, context=context)
+        action = await self._next_action(attempt_id, observation, context)
         await asyncio.to_thread(self._record, attempt_id, action)
 
         if isinstance(action, EscalateAction):
@@ -292,6 +296,28 @@ class SubmissionService:
         if current is None or not self._holds(current, lease_token):
             raise AttemptNotLeased(attempt_id)
         return action
+
+    async def _next_action(
+        self, attempt_id: uuid.UUID, observation: PageObservation, context: AgentContext
+    ) -> AgentAction:
+        """The agent's next action, or an escalation when it could not build one.
+
+        A malformed action (a pydantic `ValidationError` is a `ValueError`) is
+        not a missing attempt: it used to surface as a 404, the runner stopped
+        silently and the attempt sat in progress until the lease sweep handed
+        it to the next runner -- which hit the same page and the same failure.
+        It escalates to a human instead (#277). The error stays in the server
+        log; the reason the human sees is generic, because the error can quote
+        model output carrying the candidate's data.
+        """
+        try:
+            return await self._agent.next_action(observation=observation, context=context)
+        except ValueError:
+            logger.exception(
+                "submission: the form agent produced an unusable action for %s; escalating",
+                attempt_id,
+            )
+            return EscalateAction(reason=MALFORMED_AGENT_ACTION_REASON, fields=[])
 
     @staticmethod
     def _holds(attempt: SubmissionAttempt, lease_token: str | None) -> bool:
@@ -690,5 +716,5 @@ class SubmissionService:
     def _require(self, attempt_id: uuid.UUID) -> SubmissionAttempt:
         attempt = self._repo.get(attempt_id)
         if attempt is None:
-            raise ValueError(f"Submission attempt {attempt_id} not found")
+            raise AttemptNotFound(attempt_id)
         return attempt

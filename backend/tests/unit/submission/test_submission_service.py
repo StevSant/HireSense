@@ -4,11 +4,13 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from hiresense.submission.domain import (
+    MALFORMED_AGENT_ACTION_REASON,
     SUBMIT_CLICKED_KEY,
     SUBMIT_INTENT_KEY,
     UNLABELLED_FIELDS_QUESTION_PREFIX,
     AnswerSource,
     AttemptNotEscalated,
+    AttemptNotFound,
     AttemptNotLeased,
     EscalateAction,
     FieldAnswer,
@@ -936,3 +938,30 @@ async def test_resume_clears_the_lease_token():
     repo.update(repo.get(attempt.id).model_copy(update={"lease_token": "old"}))
     resumed = await svc.resume(attempt.id, {})
     assert resumed.lease_token is None
+
+
+# --- #277: a malformed agent action escalates, it is not a "not found" --------
+
+
+class _BrokenAgent:
+    async def next_action(self, *, observation, context):
+        SubmitAction.model_validate({"selector": None})  # raises ValidationError
+
+
+async def test_a_malformed_agent_action_escalates_with_a_reason():
+    repo, notifier = _Repo(), _Notifier()
+    svc = _svc(repo, agent=_BrokenAgent(), notifier=notifier)
+    attempt = _claimed(svc)
+    action = await svc.observe(attempt.id, observation=None, context=None, lease_token=_TOKEN)
+    assert isinstance(action, EscalateAction)
+    stored = repo.get(attempt.id)
+    assert stored.status is SubmissionStatus.ESCALATED
+    assert stored.escalation_reason == MALFORMED_AGENT_ACTION_REASON
+    assert stored.escalated_fields == []
+    assert repo.events[-1].kind is SubmissionEventKind.ESCALATE
+    assert [[a.id for a in batch] for batch in notifier.sent] == [[attempt.id]]
+
+
+async def test_a_missing_attempt_raises_attempt_not_found():
+    with pytest.raises(AttemptNotFound):
+        await _svc().observe(uuid.uuid4(), observation=None, context=None, lease_token=_TOKEN)

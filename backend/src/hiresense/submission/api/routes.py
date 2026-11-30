@@ -23,6 +23,7 @@ from hiresense.submission.api.schemas import (
 from hiresense.submission.domain import (
     AgentContext,
     AttemptNotEscalated,
+    AttemptNotFound,
     AttemptNotLeased,
     ResubmitConfirmationRequired,
     SubmissionAttempt,
@@ -104,7 +105,10 @@ async def observe(
 
     409 means the caller no longer holds the attempt (resumed, abandoned,
     escalated, swept, or re-leased to another runner): nothing was changed and
-    the runner must stop.
+    the runner must stop. 404 means only that the attempt does not exist: an
+    action the form agent could not build escalates the attempt (the runner
+    gets an `escalate` action and stops), and any other failure is a 5xx, never
+    a 404 that would leave the attempt in progress.
     """
     repo = provider.get_repo()
     attempt = repo.get(attempt_id)
@@ -119,7 +123,7 @@ async def observe(
         )
     except AttemptNotLeased as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
-    except ValueError as exc:
+    except AttemptNotFound as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     return action.model_dump(mode="json")
 

@@ -5,9 +5,12 @@ contents, so a challenge rendered into either is invisible to the DOM
 serializer. The driver can see both, so the loop asks it and ORs the answer in.
 """
 
-from hiresense.runner import AgentLoop
+from hiresense.runner import AgentLoop, serialize_dom
 
-_PAGE = "<html><head><title>Apply</title></head><body><p>form</p></body></html>"
+_PAGE = (
+    "<html><head><title>Apply</title></head><body>"
+    '<form><button id="go" type="submit">Apply</button></form></body></html>'
+)
 
 
 class _Driver:
@@ -48,6 +51,15 @@ class _Driver:
         if self._boom:
             raise RuntimeError("cdp gone")
         return self._challenge
+
+    async def describe_target(self, selector):
+        """Resolve against this fake's own HTML, the way the browser would."""
+        page = await self.html()
+        fields = serialize_dom(page, url="https://x.test/apply")["fields"]
+        matches = [f for f in fields if f["selector"] == selector]
+        if len(matches) != 1:
+            return {"count": len(matches), "label": None, "field_type": None}
+        return {"count": 1, "label": matches[0]["label"], "field_type": matches[0]["field_type"]}
 
     async def close(self):
         pass

@@ -14,6 +14,7 @@ from hiresense.runner.dom_serializer import (
     CHALLENGE_FRAME_PATHS,
     INTERACTIVE_FRAME_SIZES,
 )
+from hiresense.runner.target_fingerprint_script import TARGET_FINGERPRINT_SCRIPT
 
 
 logger = logging.getLogger(__name__)
@@ -77,6 +78,23 @@ class PlaywrightDriver:
 
     async def text(self) -> str:
         return await self._page.inner_text("body")
+
+    async def describe_target(self, selector: str) -> dict:
+        """Resolve `selector` with the engine `fill`/`click` use and describe it.
+
+        Errors propagate: the loop treats "could not resolve" as a reason to
+        escalate, never as a pass.
+        """
+        locator = self._page.locator(selector)
+        count = await locator.count()
+        if count != 1:
+            return {"count": count, "label": None, "field_type": None}
+        facts = await locator.evaluate(TARGET_FINGERPRINT_SCRIPT)
+        return {
+            "count": count,
+            "label": str(facts.get("label") or ""),
+            "field_type": str(facts.get("field_type") or ""),
+        }
 
     async def challenge_present(self) -> bool:
         """Look where the serialized HTML cannot: frames and shadow roots.

@@ -5,6 +5,8 @@ from typing import Any
 
 from bs4 import BeautifulSoup, Comment
 
+from hiresense.runner.normalize_field_type import normalize_field_type
+
 # Page text is only context for the model, never the whole document. A cap
 # keeps prompt cost bounded on long marketing-heavy job pages.
 MAX_PAGE_TEXT = 4000
@@ -51,7 +53,6 @@ CAPTCHA_WIDGET_SELECTOR = ", ".join(
 
 _PLAIN_IDENT = re.compile(r"[A-Za-z_-][A-Za-z0-9_-]*")
 
-_VALUE_TYPES = ("text", "email", "tel", "url", "number", "date", "password", "search")
 _SKIP_TYPES = ("hidden", "image", "reset")
 
 
@@ -275,11 +276,7 @@ def serialize_dom(html: str, *, url: str, title: str = "") -> dict:
             {
                 "selector": selector,
                 "label": label,
-                "field_type": field_type
-                if field_type in _VALUE_TYPES
-                or field_type
-                in ("textarea", "select", "file", "checkbox", "radio", "submit", "button")
-                else "text",
+                "field_type": normalize_field_type(field_type),
                 "required": element.has_attr("required")
                 or str(element.get("aria-required") or "").casefold() == "true",
                 "options": _options(element),

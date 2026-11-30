@@ -1,10 +1,20 @@
-from hiresense.runner import AgentLoop
+from hiresense.runner import AgentLoop, serialize_dom
 
-_BLANK_PAGE = "<html><head><title>Apply</title></head><body><p>form</p></body></html>"
+# Every selector the scripted actions below target, so the pre-action target
+# check finds each one exactly once with a matching label and type.
+_FORM_PAGE = (
+    "<html><head><title>Apply</title></head><body><form>"
+    '<label for="a">First name</label><input id="a" />'
+    '<label for="b">Last name</label><input id="b" />'
+    '<label for="cv">Resume</label><input id="cv" type="file" />'
+    '<button id="next" type="button">Next</button>'
+    '<button id="go" type="submit">Submit application</button>'
+    "</form></body></html>"
+)
 
 
 class _Driver:
-    def __init__(self, html=_BLANK_PAGE):
+    def __init__(self, html=_FORM_PAGE):
         self.page_html = html
         self.calls = []
 
@@ -34,6 +44,15 @@ class _Driver:
 
     async def challenge_present(self):
         return False
+
+    async def describe_target(self, selector):
+        """Resolve against this fake's own HTML, the way the browser would."""
+        page = await self.html()
+        fields = serialize_dom(page, url="https://x.test/apply")["fields"]
+        matches = [f for f in fields if f["selector"] == selector]
+        if len(matches) != 1:
+            return {"count": len(matches), "label": None, "field_type": None}
+        return {"count": 1, "label": matches[0]["label"], "field_type": matches[0]["field_type"]}
 
     async def close(self):
         self.calls.append(("close",))

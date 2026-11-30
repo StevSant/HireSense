@@ -241,16 +241,27 @@ class SubmissionService:
         evidence: dict[str, Any] | None = None,
     ) -> SubmissionAttempt:
         attempt = self._require(attempt_id)
-        return self._repo.update(
-            attempt.model_copy(
-                update={
-                    "status": status,
-                    "evidence": dict(evidence or {}),
-                    "finished_at": self._clock(),
-                    "lease_expires_at": None,
-                }
+        evidence = dict(evidence or {})
+        update: dict[str, Any] = {
+            "status": status,
+            "evidence": evidence,
+            "finished_at": self._clock(),
+            "lease_expires_at": None,
+        }
+        if status is SubmissionStatus.ESCALATED:
+            # The runner escalates on its own when it cannot prove a selector
+            # still points at the field it observed. Surface its reason the same
+            # way a server-side escalation is surfaced -- in the review queue
+            # and on the audit tape -- rather than leaving an unexplained row.
+            fields = evidence.get("fields")
+            escalation = EscalateAction(
+                reason=str(evidence.get("reason") or "The runner escalated this attempt"),
+                fields=[str(f) for f in fields] if isinstance(fields, list) else [],
             )
-        )
+            self._record(attempt_id, escalation)
+            update["escalation_reason"] = escalation.reason
+            update["escalated_fields"] = list(escalation.fields)
+        return self._repo.update(attempt.model_copy(update=update))
 
     async def resume(self, attempt_id: uuid.UUID, answers: dict[str, str]) -> SubmissionAttempt:
         """Take the human's answers, teach them to the answer bank, re-queue.

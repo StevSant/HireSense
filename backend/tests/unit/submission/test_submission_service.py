@@ -235,3 +235,28 @@ def test_complete_records_evidence():
     )
     assert done.status is SubmissionStatus.SUBMITTED
     assert done.evidence["final_url"] == "https://x.test/thanks"
+
+
+def test_runner_escalation_reaches_the_review_queue_and_the_audit_tape():
+    """The runner escalates on its own when a selector fails its target check.
+    That reason must surface like a server-side escalation, not as a bare row."""
+    repo = _Repo()
+    svc = _svc(repo=repo)
+    attempt = _enqueue(svc)
+    done = svc.complete(
+        attempt.id,
+        status=SubmissionStatus.ESCALATED,
+        evidence={"reason": "Selector '#go' resolves to 0 elements", "fields": ["#go"]},
+    )
+    assert done.status is SubmissionStatus.ESCALATED
+    assert done.escalation_reason == "Selector '#go' resolves to 0 elements"
+    assert done.escalated_fields == ["#go"]
+    assert repo.events[-1].payload["reason"] == done.escalation_reason
+
+
+def test_runner_escalation_without_a_reason_still_explains_itself():
+    svc = _svc()
+    attempt = _enqueue(svc)
+    done = svc.complete(attempt.id, status=SubmissionStatus.ESCALATED, evidence={"fields": "x"})
+    assert done.escalation_reason
+    assert done.escalated_fields == []

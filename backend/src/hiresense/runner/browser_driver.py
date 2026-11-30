@@ -37,4 +37,15 @@ class BrowserDriver(Protocol):
         """
         ...
 
+    async def describe_target(self, selector: str) -> dict:
+        """What `selector` resolves to in the live page, right now.
+
+        Returns ``{"count": n, "label": str | None, "field_type": str | None}``.
+        `count` is how many elements the selector matches, using the same
+        engine `fill`/`click` use; `label` and `field_type` describe the match
+        and are only read when `count` is exactly 1. The loop compares them to
+        what the serializer observed before it types or clicks anything.
+        """
+        ...
+
     async def close(self) -> None: ...

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import logging
 import uuid
 from typing import Annotated, Any
@@ -15,9 +16,11 @@ from hiresense.submission.api.schemas import (
     LeaseRequest,
     ObserveRequest,
     ResumeRequest,
+    SubmitIntentRequest,
 )
 from hiresense.submission.domain import (
     AgentContext,
+    AttemptNotLeased,
     ResubmitConfirmationRequired,
     SubmissionAttempt,
     SubmissionEvent,
@@ -30,15 +33,16 @@ router = APIRouter(prefix="/submission", tags=["submission"], dependencies=[Depe
 
 
 @router.post("/lease", response_model=list[SubmissionAttempt])
-def lease(
+async def lease(
     body: LeaseRequest,
     provider: Annotated[SubmissionProvider, Depends(get_submission_provider)],
 ) -> list[SubmissionAttempt]:
     """Claim queued attempts for one runner. Expired leases are swept first so
-    a crashed runner's work is picked up rather than stranded."""
+    a crashed runner's work is picked up rather than stranded -- except one
+    that died after its submit checkpoint, which is escalated instead."""
     service = provider.get_service()
-    service.sweep_expired()
-    return service.lease(body.runner_id, body.capacity)
+    await service.sweep_expired()
+    return await asyncio.to_thread(service.lease, body.runner_id, body.capacity)
 
 
 @router.get("/attempts", response_model=list[SubmissionAttempt])
@@ -103,6 +107,26 @@ def heartbeat(
     if attempt is None:
         raise HTTPException(status_code=404, detail="Submission attempt not found")
     return attempt
+
+
+@router.post("/attempts/{attempt_id}/submit-intent", response_model=SubmissionAttempt)
+def submit_intent(
+    attempt_id: uuid.UUID,
+    body: SubmitIntentRequest,
+    provider: Annotated[SubmissionProvider, Depends(get_submission_provider)],
+) -> SubmissionAttempt:
+    """The runner is about to click a LIVE submit control.
+
+    Recorded before the click so a runner that dies before `/complete` leaves
+    an attempt the lease sweep escalates rather than re-queues. 409 means the
+    attempt is no longer under this runner's lease and must not be submitted.
+    """
+    try:
+        return provider.get_service().record_submit_intent(attempt_id, selector=body.selector)
+    except AttemptNotLeased as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
 @router.post("/attempts/{attempt_id}/complete", response_model=SubmissionAttempt)

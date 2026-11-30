@@ -10,6 +10,8 @@ from hiresense.shared.infrastructure import registry  # noqa: F401  (populates m
 from hiresense.shared.infrastructure.database import Base
 from hiresense.submission.domain import (
     MECHANICAL_EVENT_KINDS,
+    SUBMIT_CLICKED_KEY,
+    SUBMIT_INTENT_KEY,
     SubmissionAttempt,
     SubmissionEvent,
     SubmissionEventKind,
@@ -178,3 +180,69 @@ def test_escalation_fields_round_trip(repo):
     )
     assert updated.escalated_fields == ["#salary", "#start"]
     assert repo.get(created.id).escalation_reason == "Needs a human answer"
+
+
+def _leased_with_checkpoint(repo, now):
+    created = repo.create(_attempt())
+    repo.lease("runner-a", capacity=1, lease_seconds=60, now=now)
+    stamped = repo.record_submit_intent(
+        created.id, now=now, lease_expires_at=now + timedelta(seconds=60)
+    )
+    assert stamped is not None
+    return created
+
+
+def test_submit_intent_is_stamped_only_under_a_live_lease(repo):
+    now = datetime.now(timezone.utc)
+    queued = repo.create(_attempt())
+    # Not leased: refused.
+    assert repo.record_submit_intent(queued.id, now=now, lease_expires_at=now) is None
+    repo.lease("runner-a", capacity=1, lease_seconds=60, now=now)
+    # Lease already expired: refused, so the checkpoint cannot race a sweep.
+    late = now + timedelta(seconds=120)
+    assert repo.record_submit_intent(queued.id, now=late, lease_expires_at=late) is None
+
+    stamped = repo.record_submit_intent(
+        queued.id, now=now, lease_expires_at=now + timedelta(seconds=300)
+    )
+    assert stamped is not None
+    assert stamped.evidence[SUBMIT_INTENT_KEY] == now.isoformat()
+
+
+def test_expired_checkpointed_lease_is_escalated_not_requeued(repo):
+    """#269: a runner that died after its submit checkpoint may have sent the
+    application; handing the attempt to another runner would send it twice."""
+    now = datetime.now(timezone.utc)
+    created = _leased_with_checkpoint(repo, now)
+    later = now + timedelta(seconds=120)
+
+    # The re-queue path leaves it alone, whatever order the calls run in.
+    assert repo.expire_leases(later, max_attempts=5) == 0
+    escalated = repo.escalate_expired_submits(later, reason="check the employer site")
+
+    assert [a.id for a in escalated] == [created.id]
+    stored = repo.get(created.id)
+    assert stored.status is SubmissionStatus.ESCALATED
+    assert stored.escalation_reason == "check the employer site"
+    assert stored.escalated_fields == []
+    assert stored.evidence[SUBMIT_CLICKED_KEY] is True
+    assert stored.evidence[SUBMIT_INTENT_KEY]
+    assert stored.lease_expires_at is None
+    assert stored.attempt_no == 1
+    # And nobody can claim it.
+    assert repo.lease("runner-b", capacity=5, lease_seconds=60, now=later) == []
+
+
+def test_escalate_expired_submits_ignores_live_and_unmarked_leases(repo):
+    now = datetime.now(timezone.utc)
+    _leased_with_checkpoint(repo, now)
+    # Lease still live: nothing to escalate yet.
+    assert repo.escalate_expired_submits(now + timedelta(seconds=10), reason="r") == []
+
+    plain = repo.create(_attempt())
+    repo.lease("runner-b", capacity=1, lease_seconds=60, now=now)
+    later = now + timedelta(seconds=120)
+    escalated = repo.escalate_expired_submits(later, reason="r")
+    assert plain.id not in [a.id for a in escalated]
+    assert repo.expire_leases(later, max_attempts=5) == 1
+    assert repo.get(plain.id).status is SubmissionStatus.QUEUED

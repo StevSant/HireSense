@@ -10,6 +10,12 @@ light DOM) and `PlaywrightDriver.challenge_present()` (frames, open shadow
 roots, rendered geometry) -- and every selector is re-verified against the live
 page before it is filled or clicked.
 
+Before a LIVE submit click the runner records a server-side checkpoint
+(`/submit-intent`) and does not click unless the server confirmed it. If the
+runner then dies before `/complete`, the lease sweep escalates the attempt
+(`submit_clicked: true`) instead of handing it to another runner, which would
+submit the application twice. Dry-run never records it.
+
 Known limits (tracked in #254), all of which fail in the direction of
 proceeding on a page a human should have taken over:
 

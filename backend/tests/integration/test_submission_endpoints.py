@@ -254,3 +254,23 @@ async def test_heartbeat_extends_the_lease(harness):
         beat = await client.post(f"/submission/attempts/{attempt_id}/heartbeat")
     assert beat.status_code == 200
     assert beat.json()["lease_expires_at"] >= before
+
+
+async def test_submit_intent_needs_a_live_lease(harness):
+    """#269: 409 tells the runner not to click; 200 means the checkpoint landed."""
+    build, _, _ = harness
+    app, _ = build()
+    async with _client(app) as client:
+        created = await client.post("/submission/enqueue", json=_enqueue_body())
+        attempt_id = created.json()["id"]
+        url = f"/submission/attempts/{attempt_id}/submit-intent"
+        refused = await client.post(url, json={"selector": "#go"})
+        await client.post("/submission/lease", json={"runner_id": "r1", "capacity": 5})
+        accepted = await client.post(url, json={"selector": "#go"})
+        missing = await client.post(
+            f"/submission/attempts/{uuid.uuid4()}/submit-intent", json={"selector": "#go"}
+        )
+    assert refused.status_code == 409
+    assert accepted.status_code == 200
+    assert accepted.json()["evidence"]["submit_intent_at"]
+    assert missing.status_code == 404

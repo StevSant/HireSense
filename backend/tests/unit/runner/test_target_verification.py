@@ -89,6 +89,9 @@ class _Client:
     async def heartbeat(self, attempt_id):
         pass
 
+    async def submit_intent(self, attempt_id, selector):
+        pass
+
     async def complete(self, attempt_id, status, evidence):
         self.completed = (status, evidence)
 

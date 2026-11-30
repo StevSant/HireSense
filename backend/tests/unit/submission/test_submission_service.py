@@ -1,14 +1,18 @@
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
 from hiresense.submission.domain import (
+    SUBMIT_CLICKED_KEY,
+    SUBMIT_INTENT_KEY,
     AnswerSource,
+    AttemptNotLeased,
     EscalateAction,
     FieldAnswer,
     FillFieldsAction,
     ResubmitConfirmationRequired,
+    SubmissionEventKind,
     SubmissionService,
     SubmissionStatus,
     SubmitAction,
@@ -54,6 +58,25 @@ class _Repo:
 
     def expire_leases(self, now, max_attempts):
         return 0
+
+    def escalate_expired_submits(self, now, *, reason):
+        return []
+
+    def record_submit_intent(self, attempt_id, *, now, lease_expires_at):
+        attempt = self.rows.get(attempt_id)
+        leased = (SubmissionStatus.CLAIMED, SubmissionStatus.IN_PROGRESS)
+        if attempt is None or attempt.status not in leased:
+            return None
+        if attempt.lease_expires_at is None or attempt.lease_expires_at < now:
+            return None
+        stamped = attempt.model_copy(
+            update={
+                "evidence": {**attempt.evidence, "submit_intent_at": now.isoformat()},
+                "lease_expires_at": lease_expires_at,
+            }
+        )
+        self.rows[attempt_id] = stamped
+        return stamped
 
     def lease(self, runner_id, capacity, lease_seconds, now):
         return []
@@ -328,3 +351,74 @@ async def test_resume_of_a_pre_submit_runner_escalation_needs_no_confirmation():
     )
     resumed = await svc.resume(attempt.id, {})
     assert resumed.status is SubmissionStatus.QUEUED
+
+
+def _leased(repo, svc):
+    attempt = _enqueue(svc)
+    return repo.update(
+        attempt.model_copy(
+            update={
+                "status": SubmissionStatus.IN_PROGRESS,
+                "lease_expires_at": datetime.now(timezone.utc) + timedelta(seconds=60),
+            }
+        )
+    )
+
+
+def test_submit_intent_stamps_the_checkpoint_and_records_it_on_the_tape():
+    repo = _Repo()
+    svc = _svc(repo)
+    attempt = _leased(repo, svc)
+    stamped = svc.record_submit_intent(attempt.id, selector="#go")
+    assert stamped.evidence[SUBMIT_INTENT_KEY]
+    assert repo.events[-1].kind is SubmissionEventKind.SUBMIT
+    assert repo.events[-1].payload == {
+        "checkpoint": SUBMIT_INTENT_KEY,
+        "selector": "#go",
+        "dry_run": False,
+    }
+
+
+def test_submit_intent_is_refused_without_a_live_lease():
+    repo = _Repo()
+    svc = _svc(repo)
+    queued = _enqueue(svc)
+    with pytest.raises(AttemptNotLeased):
+        svc.record_submit_intent(queued.id, selector="#go")
+    assert SUBMIT_INTENT_KEY not in repo.get(queued.id).evidence
+    assert repo.events == []
+
+
+def test_submit_intent_on_a_missing_attempt_raises_not_found():
+    with pytest.raises(ValueError):
+        _svc().record_submit_intent(uuid.uuid4(), selector="#go")
+
+
+async def test_escalation_after_the_checkpoint_keeps_the_resubmit_guard():
+    """Whatever the runner reports, short of "submitted", once the checkpoint is
+    set the resume guard must still see that a live click was attempted."""
+    repo = _Repo()
+    svc = _svc(repo)
+    attempt = _leased(repo, svc)
+    svc.record_submit_intent(attempt.id, selector="#go")
+    done = svc.complete(
+        attempt.id, status=SubmissionStatus.ESCALATED, evidence={"reason": "no evidence keys"}
+    )
+    assert done.evidence[SUBMIT_CLICKED_KEY] is True
+    assert done.evidence[SUBMIT_INTENT_KEY]
+    with pytest.raises(ResubmitConfirmationRequired):
+        await svc.resume(attempt.id, {})
+    resumed = await svc.resume(attempt.id, {}, confirm_resubmit=True)
+    # A confirmed re-submit starts clean: no stale checkpoint.
+    assert SUBMIT_INTENT_KEY not in resumed.evidence
+    assert SUBMIT_CLICKED_KEY not in resumed.evidence
+
+
+def test_successful_submit_after_the_checkpoint_is_not_flagged():
+    repo = _Repo()
+    svc = _svc(repo)
+    attempt = _leased(repo, svc)
+    svc.record_submit_intent(attempt.id, selector="#go")
+    done = svc.complete(attempt.id, status=SubmissionStatus.SUBMITTED, evidence={})
+    assert SUBMIT_CLICKED_KEY not in done.evidence
+    assert done.evidence[SUBMIT_INTENT_KEY]

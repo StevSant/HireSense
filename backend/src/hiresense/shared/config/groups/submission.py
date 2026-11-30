@@ -22,6 +22,12 @@ class SubmissionSettings(BaseSettings):
     submission_max_attempts: int = Field(default=2, ge=1, le=10)
     # How long a runner holds a claimed attempt before it returns to the queue.
     submission_lease_seconds: int = Field(default=300, ge=30, le=3600)
+    # The audit tape (submission_events) is kept forever by default: it is the
+    # evidence of what went out under the candidate's name. When > 0, navigate
+    # and click steps older than this many days are pruned as each attempt
+    # finishes; fill, upload, llm_decision, escalate, submit and error entries
+    # are NEVER pruned. 0 = never prune anything.
+    submission_mechanical_event_retention_days: int = Field(default=0, ge=0, le=3650)
 
     # --- The local runner (`uv run apply-agent`) ---
     # Chrome DevTools Protocol endpoint of the candidate's own browser. Start

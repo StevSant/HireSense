@@ -13,9 +13,12 @@ from hiresense.shared.infrastructure.database import Base
 class SubmissionEventOrm(Base):
     """One append-only entry on a submission attempt's audit tape.
 
-    Never pruned on a retention timer, unlike the other operational tables in
-    this project: this is the evidence trail for applications sent under the
-    candidate's name, and silently deleting it would defeat its purpose.
+    Kept forever by default, unlike the other operational tables in this
+    project: this is the evidence trail for applications sent under the
+    candidate's name, and silently deleting it would defeat its purpose. The
+    only opt-in exception is SUBMISSION_MECHANICAL_EVENT_RETENTION_DAYS, which
+    drops old navigate/click steps (see MECHANICAL_EVENT_KINDS) and never
+    touches a fill, upload, decision, escalation, submit or error entry.
     """
 
     __tablename__ = "submission_events"

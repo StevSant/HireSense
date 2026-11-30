@@ -6,6 +6,7 @@ from typing import Protocol
 
 from hiresense.submission.domain.submission_attempt import SubmissionAttempt
 from hiresense.submission.domain.submission_event import SubmissionEvent
+from hiresense.submission.domain.submission_event_kind import SubmissionEventKind
 from hiresense.submission.domain.submission_status import SubmissionStatus
 
 
@@ -37,3 +38,7 @@ class SubmissionRepository(Protocol):
     def events(self, attempt_id: uuid.UUID) -> list[SubmissionEvent]: ...
 
     def next_seq(self, attempt_id: uuid.UUID) -> int: ...
+
+    def prune_events_older_than(
+        self, cutoff: datetime, kinds: frozenset[SubmissionEventKind]
+    ) -> int: ...

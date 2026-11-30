@@ -59,6 +59,7 @@ def build_submission(
         lease_seconds=s.submission_lease_seconds,
         max_attempts=s.submission_max_attempts,
         notifier=notification_service,
+        mechanical_event_retention_days=s.submission_mechanical_event_retention_days,
     )
     context_builder = AttemptContextBuilder(
         profile_service=profile_service,

@@ -4,9 +4,9 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from hiresense.shared.infrastructure.database import Base
-from hiresense.ingestion.infrastructure.models import IngestedJob
 from hiresense.ingestion.infrastructure.jobs_repository import JobsRepository
+from hiresense.ingestion.infrastructure.models import IngestedJob
+from hiresense.shared.infrastructure.database import Base
 
 
 def _factory():

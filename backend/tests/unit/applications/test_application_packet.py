@@ -7,8 +7,8 @@ import pytest
 
 from hiresense.applications.domain.application_packet import (
     ApplicationPacket,
-    ApplicationQualityReport,
     ApplicationPacketService,
+    ApplicationQualityReport,
     content_hash,
     evaluate_application_quality,
 )

@@ -5,7 +5,6 @@ from hiresense.opportunities.domain.date_parser import parse_date
 from hiresense.opportunities.domain.models import Opportunity, OpportunityKind, RawOpportunity
 from hiresense.opportunities.domain.relevance import is_stale
 
-
 _KIND_ALIASES = {
     "conference": OpportunityKind.CONFERENCE,
     "cfp": OpportunityKind.CFP,

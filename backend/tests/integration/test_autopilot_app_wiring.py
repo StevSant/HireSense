@@ -3,9 +3,9 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import create_engine
 from sqlalchemy.pool import StaticPool
 
+from hiresense.autopilot.infrastructure import AutopilotDraftOrm  # noqa: F401
 from hiresense.identity.api.dependencies import require_auth
 from hiresense.shared.infrastructure.database import Base
-from hiresense.autopilot.infrastructure import AutopilotDraftOrm  # noqa: F401
 
 
 @pytest.mark.asyncio

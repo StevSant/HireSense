@@ -5,26 +5,24 @@ from datetime import datetime
 from typing import Any, Literal
 
 from hiresense.ingestion.domain.cross_source_deduplicator import consolidate_cross_source_jobs
-from hiresense.ingestion.domain.job_list_criteria import JobListCriteria
 from hiresense.ingestion.domain.job_filter import (
     JobQueryParams,
     PaginatedResult,
     filter_and_paginate,
 )
+from hiresense.ingestion.domain.job_list_criteria import JobListCriteria
 from hiresense.ingestion.domain.job_query_service import JobQueryService
-
+from hiresense.ingestion.domain.job_scorer import combine_fit_score, score_job_against_skills
+from hiresense.ingestion.domain.job_sort import sort_jobs
 from hiresense.ingestion.domain.models import NormalizedJob
-
+from hiresense.ingestion.domain.opportunity import InternationalPathway, OpportunityType
 from hiresense.ingestion.domain.portal_scanner import PortalScanner
 from hiresense.ingestion.domain.quick_match_result import QuickMatchResult
 from hiresense.ingestion.domain.quick_scoring_service import QuickScoringService
-from hiresense.ingestion.domain.job_scorer import combine_fit_score, score_job_against_skills
-from hiresense.ingestion.domain.opportunity import InternationalPathway, OpportunityType
 from hiresense.ingestion.domain.score_change_filter import changed_score_updates
 from hiresense.ingestion.domain.semantic_pre_ranker import SemanticPreRanker
 from hiresense.ingestion.domain.semantic_scoring_service import SemanticScoringService
 from hiresense.ingestion.domain.seniority import SeniorityLevel
-from hiresense.ingestion.domain.job_sort import sort_jobs
 from hiresense.ingestion.ports.jobs_repository import ScoreUpdate
 from hiresense.matching.domain.deep_analysis_result import DeepAnalysisResult
 from hiresense.matching.domain.deep_analysis_service import DeepAnalysisService

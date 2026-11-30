@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 from hiresense.identity.api.dependencies import enforce_expensive_rate_limit, require_auth
+from hiresense.ingestion.domain.job_query_service import JobQueryService
 from hiresense.matching.api.dependencies import (
     get_batch_evaluation_service,
     get_dimension_evaluator,
@@ -23,11 +24,10 @@ from hiresense.matching.api.schemas import (
     EvaluateRequest,
     EvaluationResponse,
 )
-from hiresense.ingestion.domain.job_query_service import JobQueryService
 from hiresense.matching.domain import BatchEvaluationService, DimensionEvaluator, MatchAnalyzer
+from hiresense.matching.domain.models import MatchResult
 from hiresense.profile.domain import ProfileService
 from hiresense.tracking.domain import TrackingService
-from hiresense.matching.domain.models import MatchResult
 
 router = APIRouter(prefix="/matching", tags=["matching"], dependencies=[Depends(require_auth)])
 

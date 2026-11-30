@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 import hiresense
+from hiresense.composition.shared_infra import SharedInfra
 from hiresense.ingestion.adapters import (
     AdzunaAdapter,
     ArbeitnowAdapter,
@@ -33,8 +34,8 @@ from hiresense.ingestion.adapters import (
     ThoughtworksAdapter,
     WellfoundAdapter,
     WeWorkRemotelyAdapter,
-    WorkdayAdapter,
     WorkableAdapter,
+    WorkdayAdapter,
     YCJobsAdapter,
     ZipRecruiterAdapter,
 )
@@ -49,8 +50,8 @@ from hiresense.ingestion.domain import (
     PortalScanner,
     load_portals_config,
 )
-from hiresense.ingestion.domain.models import NormalizedJob
 from hiresense.ingestion.domain.embedding_backfill_service import EmbeddingBackfillService
+from hiresense.ingestion.domain.models import NormalizedJob
 from hiresense.ingestion.domain.normalizers import (
     AdzunaNormalizer,
     ArbeitnowNormalizer,
@@ -77,8 +78,8 @@ from hiresense.ingestion.domain.normalizers import (
     ThoughtworksNormalizer,
     WellfoundNormalizer,
     WeWorkRemotelyNormalizer,
-    WorkdayNormalizer,
     WorkableNormalizer,
+    WorkdayNormalizer,
     YCJobsNormalizer,
     ZipRecruiterNormalizer,
 )
@@ -88,10 +89,9 @@ from hiresense.ingestion.infrastructure import (
     JobHistoryRepository,
     JobMatchCacheRepository,
     JobsRepository,
+    PlaywrightPageRenderer,
 )
-from hiresense.ingestion.infrastructure import PlaywrightPageRenderer
 from hiresense.matching.domain.deep_analysis_service import DeepAnalysisService
-from hiresense.composition.shared_infra import SharedInfra
 
 
 @dataclass(frozen=True)

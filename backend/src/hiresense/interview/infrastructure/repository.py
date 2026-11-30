@@ -4,9 +4,9 @@ import uuid
 
 from sqlalchemy import select
 
-from hiresense.shared.infrastructure import SqlRepository
 from hiresense.interview.domain.models import Competency, Story
 from hiresense.interview.infrastructure.orm import StoryOrm
+from hiresense.shared.infrastructure import SqlRepository
 
 _CONTENT_FIELDS = (
     "title",

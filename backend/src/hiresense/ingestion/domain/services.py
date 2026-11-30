@@ -14,10 +14,10 @@ from hiresense.ingestion.domain.identity import identity_key
 from hiresense.ingestion.domain.job_closure_reason import JobClosureReason
 from hiresense.ingestion.domain.job_history_recorder import JobHistoryRecorder
 from hiresense.ingestion.domain.models import NormalizedJob, RawJobListing
-from hiresense.ingestion.domain.work_authorization_facts import add_work_authorization_facts
 from hiresense.ingestion.domain.normalizer import JobNormalizer
 from hiresense.ingestion.domain.source_health import SourceHealthTracker, SourceRunStats
 from hiresense.ingestion.domain.upsert_result import UpsertResult
+from hiresense.ingestion.domain.work_authorization_facts import add_work_authorization_facts
 from hiresense.ingestion.ports import JobsRepositoryPort
 from hiresense.ingestion.ports.jobs_repository import QualityUpdate
 from hiresense.shared.kernel.events import JobsIngestedEvent

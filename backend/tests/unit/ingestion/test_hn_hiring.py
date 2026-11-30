@@ -1,9 +1,9 @@
 from __future__ import annotations
 
 import pytest
+
 from hiresense.ingestion.adapters.hn_hiring import HNHiringAdapter
 from hiresense.shared.kernel.value_objects import SourceType
-
 
 # ---------------------------------------------------------------------------
 # Fakes

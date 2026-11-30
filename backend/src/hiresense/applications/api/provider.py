@@ -1,9 +1,9 @@
 from __future__ import annotations
 
+from hiresense.applications.domain.application_packet import ApplicationPacketService
 from hiresense.applications.domain.application_service import ApplicationService
 from hiresense.applications.domain.apply_service import ApplyService
 from hiresense.applications.domain.artifact_service import ArtifactService
-from hiresense.applications.domain.application_packet import ApplicationPacketService
 from hiresense.applications.ports import ApplicationRepositoryPort
 
 

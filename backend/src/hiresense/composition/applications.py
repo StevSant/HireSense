@@ -3,15 +3,15 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-from hiresense.shared.adapters.latex import LatexCompiler
 from hiresense.applications.api.provider import ApplicationsProvider
 from hiresense.applications.domain import ApplicationService, ArtifactService
 from hiresense.applications.domain import SkillExtractor as ApplicationsSkillExtractor
-from hiresense.applications.domain.apply_service import ApplyService
 from hiresense.applications.domain.application_packet import ApplicationPacketService
+from hiresense.applications.domain.apply_service import ApplyService
 from hiresense.applications.domain.cover_letter_generator import CoverLetterGenerator
 from hiresense.applications.infrastructure import ApplicationRepository
 from hiresense.composition.shared_infra import SharedInfra
+from hiresense.shared.adapters.latex import LatexCompiler
 
 
 def build_applications(

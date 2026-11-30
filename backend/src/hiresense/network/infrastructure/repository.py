@@ -5,9 +5,9 @@ from datetime import datetime, timezone
 
 from sqlalchemy import delete, func, select
 
-from hiresense.shared.infrastructure import SqlRepository
 from hiresense.network.domain import Contact, normalize_company
 from hiresense.network.infrastructure.orm import NetworkContactOrm
+from hiresense.shared.infrastructure import SqlRepository
 
 
 def _to_orm(contact: Contact, imported_at: datetime) -> NetworkContactOrm:

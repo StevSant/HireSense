@@ -3,14 +3,6 @@ from __future__ import annotations
 import pytest
 
 from hiresense.ingestion.prompts import render_quick_scoring_system_prompt
-from hiresense.shared.kernel.prompts import (
-    BATCH_SCORING_CONSEQUENCES,
-    DEEP_ANALYSIS_CONSEQUENCES,
-    MODERATE_THRESHOLD,
-    STRONG_THRESHOLD,
-    render_gating_rules,
-    verdict_label,
-)
 from hiresense.matching.domain.scorers import (
     ApplicationStrengthScorer,
     CompensationScorer,
@@ -30,6 +22,14 @@ from hiresense.matching.prompts import (
     SENIORITY_FIT,
     render_combined_system_prompt,
     render_deep_analysis_system_prompt,
+)
+from hiresense.shared.kernel.prompts import (
+    BATCH_SCORING_CONSEQUENCES,
+    DEEP_ANALYSIS_CONSEQUENCES,
+    MODERATE_THRESHOLD,
+    STRONG_THRESHOLD,
+    render_gating_rules,
+    verdict_label,
 )
 
 # These prompts are not independent texts that happen to be similar — they are

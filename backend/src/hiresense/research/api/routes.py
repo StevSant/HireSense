@@ -1,5 +1,7 @@
 from __future__ import annotations
+
 from fastapi import APIRouter, Depends, Request
+
 from hiresense.identity.api.dependencies import enforce_expensive_rate_limit, require_auth
 from hiresense.research.api.dependencies import get_company_research_service
 from hiresense.research.api.schemas import CompanyResearchResponse, ResearchRequest

@@ -5,7 +5,6 @@ from datetime import datetime, timezone
 from typing import Any, Callable, Iterable
 
 from hiresense.ingestion.domain import IngestionCooldownError
-from hiresense.shared.observability import get_domain_metrics
 from hiresense.scheduler.domain.job_definition import JobDefinition
 from hiresense.scheduler.domain.job_run import JobRun
 from hiresense.scheduler.domain.job_status import JobStatus
@@ -14,6 +13,7 @@ from hiresense.scheduler.domain.ports import (
     JobRunRepository,
     JobToggleRepository,
 )
+from hiresense.shared.observability import get_domain_metrics
 
 logger = logging.getLogger(__name__)
 

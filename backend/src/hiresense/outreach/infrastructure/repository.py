@@ -5,9 +5,9 @@ import uuid
 from sqlalchemy import func, select
 from sqlalchemy.orm import aliased
 
-from hiresense.shared.infrastructure import SqlRepository
 from hiresense.outreach.domain import OutreachEvent, OutreachEventKind
 from hiresense.outreach.infrastructure.orm import OutreachEventOrm
+from hiresense.shared.infrastructure import SqlRepository
 
 
 def _to_domain(row: OutreachEventOrm) -> OutreachEvent:

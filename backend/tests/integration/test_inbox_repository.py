@@ -5,9 +5,12 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from hiresense.shared.infrastructure.database import Base
 from hiresense.inbox.domain import DetectedSignal, EmailSignalKind, SignalState
-from hiresense.inbox.infrastructure import DetectedSignalOrm, DetectedSignalRepositoryImpl  # noqa: F401
+from hiresense.inbox.infrastructure import (  # noqa: F401
+    DetectedSignalOrm,
+    DetectedSignalRepositoryImpl,
+)
+from hiresense.shared.infrastructure.database import Base
 
 
 def _factory():

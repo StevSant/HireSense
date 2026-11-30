@@ -4,18 +4,17 @@ import uuid
 
 import pytest
 
+from hiresense.applications.domain.apply_service import ApplyService
 from hiresense.applications.domain.cover_letter_generator import (
     USER_PROMPT_TEMPLATE,
     CoverLetterGenerator,
 )
-from hiresense.applications.domain.apply_service import ApplyService
 from hiresense.applications.domain.models import (
     ApplicationCoverLetter,
     ApplicationJobSnapshot,
     JobSnapshotSource,
 )
 from hiresense.shared.kernel.prompt_boundary import PromptBoundary
-
 
 # ---------------------------------------------------------------------------
 # Shared fakes (adapted from existing test files in this package)

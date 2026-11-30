@@ -1,15 +1,12 @@
 from __future__ import annotations
 
 import io
+import logging
 import uuid
 import zipfile
 from datetime import datetime
 from typing import Any
 
-import logging
-
-from hiresense.shared.ports import LatexCompileError, LatexCompilerPort
-from hiresense.shared.kernel.exceptions import NotFoundError
 from hiresense.applications.domain.aggregate import CoverLetterView
 from hiresense.applications.domain.application_packet import ApplicationPacketNotReadyError
 from hiresense.applications.domain.ats_field_map import build_autofill_plan
@@ -19,6 +16,8 @@ from hiresense.applications.domain.models import ApplicationCoverLetter
 from hiresense.applications.ports import ApplicationRepositoryPort
 from hiresense.ingestion.domain import classify_application
 from hiresense.profile.domain import build_prefill
+from hiresense.shared.kernel.exceptions import NotFoundError
+from hiresense.shared.ports import LatexCompileError, LatexCompilerPort
 from hiresense.tracking.domain.models import ApplicationStatus
 
 logger = logging.getLogger(__name__)

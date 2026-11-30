@@ -24,8 +24,8 @@ from hiresense.submission.domain.resubmit_confirmation_required import (
 )
 from hiresense.submission.domain.submission_attempt import SubmissionAttempt
 from hiresense.submission.domain.submission_event import SubmissionEvent
-from hiresense.submission.domain.submission_service import SubmissionService
 from hiresense.submission.domain.submission_event_kind import SubmissionEventKind
+from hiresense.submission.domain.submission_service import SubmissionService
 from hiresense.submission.domain.submission_status import SubmissionStatus
 
 __all__ = [

@@ -4,8 +4,8 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from hiresense.composition.scheduler import build_scheduler
-from hiresense.shared.infrastructure.database import Base
 from hiresense.scheduler.infrastructure import JobRunOrm, JobToggleOrm  # noqa: F401
+from hiresense.shared.infrastructure.database import Base
 
 
 def _factory():

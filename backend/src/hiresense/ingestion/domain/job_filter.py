@@ -7,19 +7,19 @@ from datetime import datetime, timedelta, timezone
 from pydantic import BaseModel
 
 from hiresense.ingestion.domain.job_sort import sort_jobs
+from hiresense.ingestion.domain.models import NormalizedJob
 from hiresense.ingestion.domain.opportunity import (
     InternationalPathway,
     OpportunityType,
     classify_opportunity_type,
     international_pathways,
 )
-from hiresense.shared.kernel import as_utc
-from hiresense.ingestion.domain.models import NormalizedJob
 from hiresense.ingestion.domain.seniority import (
     SeniorityLevel,
     detect_seniority,
     extract_min_years,
 )
+from hiresense.shared.kernel import as_utc
 
 
 class JobQueryParams(BaseModel):

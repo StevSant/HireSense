@@ -4,12 +4,12 @@ import logging
 import re
 from typing import Any
 
-from hiresense.shared.kernel import extract_json
-from hiresense.shared.ports.llm import LLMTimeoutError
 from hiresense.research.domain.errors import CompanyResearchError
 from hiresense.research.domain.firmographics import Firmographics
 from hiresense.research.domain.models import CompanyResearch
 from hiresense.research.ports import CompanyResearchRepositoryPort
+from hiresense.shared.kernel import extract_json
+from hiresense.shared.ports.llm import LLMTimeoutError
 
 logger = logging.getLogger(__name__)
 

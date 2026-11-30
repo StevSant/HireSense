@@ -25,9 +25,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from hiresense.shared.adapters.event_bus import InMemoryEventBus
 from hiresense.identity.api.dependencies import require_auth
-from hiresense.shared.infrastructure.database import Base
 from hiresense.ingestion.api.dependencies import get_job_query
 from hiresense.preference.api import router as preference_router
 from hiresense.preference.api.dependencies import get_preference_service
@@ -43,6 +41,8 @@ from hiresense.preference.infrastructure.orm import (  # noqa: F401  registers t
     FeedbackSignalOrm,
     PreferenceModelOrm,
 )
+from hiresense.shared.adapters.event_bus import InMemoryEventBus
+from hiresense.shared.infrastructure.database import Base
 from hiresense.tracking.api.dependencies import get_tracking_service
 from hiresense.tracking.api.routes import router as tracking_router
 from hiresense.tracking.domain import TrackingService

@@ -3,7 +3,14 @@ from hiresense.shared.kernel.email_message import EmailMessage
 from hiresense.shared.kernel.exception_handlers import register_domain_exception_handlers
 from hiresense.shared.kernel.json_extract import extract_json
 from hiresense.shared.kernel.lru_cache import LRUCache
-from hiresense.shared.kernel.pagination import resolve_page_limit
+from hiresense.shared.kernel.pagination import (
+    Page,
+    PageParams,
+    get_page_params,
+    get_wide_page_params,
+    make_page_params,
+    resolve_page_limit,
+)
 from hiresense.shared.kernel.rate_limit import SlidingWindowRateLimiter
 from hiresense.shared.kernel.security_headers import SecurityHeadersMiddleware
 from hiresense.shared.kernel.skill_aliases import SKILL_ALIASES
@@ -13,10 +20,15 @@ __all__ = [
     "as_utc",
     "EmailMessage",
     "LRUCache",
+    "Page",
+    "PageParams",
     "SKILL_ALIASES",
     "SecurityHeadersMiddleware",
     "SlidingWindowRateLimiter",
     "extract_json",
+    "get_page_params",
+    "get_wide_page_params",
+    "make_page_params",
     "normalize_skill",
     "register_domain_exception_handlers",
     "resolve_page_limit",

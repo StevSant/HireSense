@@ -44,8 +44,8 @@ describe('demoApiInterceptor', () => {
 
   it('returns prepared pipeline and analytics content', async () => {
     const http = setup();
-    const applications = await firstValueFrom(
-      http.get<{ id: string; has_match: boolean }[]>('/api/applications'),
+    const { items: applications } = await firstValueFrom(
+      http.get<{ items: { id: string; has_match: boolean }[] }>('/api/applications'),
     );
     const funnel = await firstValueFrom(
       http.get<{ total_applications: number; stages: unknown[] }>('/api/analytics/funnel'),

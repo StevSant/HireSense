@@ -1,10 +1,10 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpParams } from '@angular/common/http';
-import { Observable, map } from 'rxjs';
+import { Observable } from 'rxjs';
 import { ApiClient, API_ROUTES } from '@core/api';
+import { Page } from '@core/contracts/page.model';
 import { PagedResult } from '@core/contracts/paged-result.model';
 import { fetchAllPages } from '../utils/fetch-all-pages';
-import { toPagedResult } from '../utils/to-paged-result';
 import { ApplicationAggregate } from '@core/contracts/application-aggregate.model';
 import { ApplicationListItem } from '@core/contracts/application-list-item.model';
 import { ApplicationMatch } from '@core/contracts/application-match.model';
@@ -19,12 +19,10 @@ export class ApplicationsService {
   private api = inject(ApiClient);
 
   /** One page of applications, with the server's unfiltered total. */
-  listPage(limit: number, offset: number): Observable<PagedResult<ApplicationListItem>> {
-    return this.api
-      .getResponse<ApplicationListItem[]>(API_ROUTES.applications.root(), {
-        params: new HttpParams().set('limit', limit).set('offset', offset),
-      })
-      .pipe(map(toPagedResult));
+  listPage(limit: number, offset: number): Observable<Page<ApplicationListItem>> {
+    return this.api.get<Page<ApplicationListItem>>(API_ROUTES.applications.root(), {
+      params: new HttpParams().set('limit', limit).set('offset', offset),
+    });
   }
 
   /**
@@ -40,15 +38,10 @@ export class ApplicationsService {
   }
 
   /** One page of the cross-application cover letter library. */
-  listCoverLettersPage(
-    limit: number,
-    offset: number,
-  ): Observable<PagedResult<CoverLetterLibraryItem>> {
-    return this.api
-      .getResponse<CoverLetterLibraryItem[]>(API_ROUTES.applications.coverLetters(), {
-        params: new HttpParams().set('limit', limit).set('offset', offset),
-      })
-      .pipe(map(toPagedResult));
+  listCoverLettersPage(limit: number, offset: number): Observable<Page<CoverLetterLibraryItem>> {
+    return this.api.get<Page<CoverLetterLibraryItem>>(API_ROUTES.applications.coverLetters(), {
+      params: new HttpParams().set('limit', limit).set('offset', offset),
+    });
   }
 
   /** The whole cover letter library — the card sorts and searches it locally. */

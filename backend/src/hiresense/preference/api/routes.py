@@ -11,6 +11,7 @@ from hiresense.preference.api.schemas import (
 )
 from hiresense.preference.domain import PreferenceService
 from hiresense.preference.domain.explanation import PreferenceExplanation
+from hiresense.shared.kernel import Page, PageParams, get_wide_page_params
 
 router = APIRouter(prefix="/preference", tags=["preference"], dependencies=[Depends(require_auth)])
 
@@ -24,11 +25,17 @@ async def submit_feedback(
     return FeedbackSignalResponse.model_validate(signal)
 
 
-@router.get("/signals", response_model=list[FeedbackSignalResponse])
+@router.get("/signals", response_model=Page[FeedbackSignalResponse])
 def list_signals(
+    page: PageParams = Depends(get_wide_page_params),
     service: PreferenceService = Depends(get_preference_service),
-) -> list[FeedbackSignalResponse]:
-    return [FeedbackSignalResponse.model_validate(s) for s in service.list_signals()]
+) -> Page[FeedbackSignalResponse]:
+    signals = service.list_signals(limit=page.limit, offset=page.offset)
+    return Page[FeedbackSignalResponse].of(
+        [FeedbackSignalResponse.model_validate(s) for s in signals],
+        total=service.count_signals(),
+        params=page,
+    )
 
 
 @router.get("/explain", response_model=PreferenceExplanation)

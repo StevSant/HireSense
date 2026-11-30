@@ -1,15 +1,28 @@
 import { Injectable, inject } from '@angular/core';
-import { Observable } from 'rxjs';
+import { HttpParams } from '@angular/common/http';
+import { Observable, map } from 'rxjs';
 import { ApiClient, API_ROUTES } from '@core/api';
 import { CoverLetterTemplate } from '@core/contracts/cover-letter-template.model';
+import { Page } from '@core/contracts/page.model';
 import { CoverLetterTemplateUpsert } from '@core/contracts/cover-letter-template-upsert.model';
+import { fetchAllPages } from '../utils/fetch-all-pages';
 
 @Injectable({ providedIn: 'root' })
 export class CoverLetterTemplatesService {
   private api = inject(ApiClient);
 
+  /** One page of templates with the server total. */
+  listPage(limit: number, offset: number): Observable<Page<CoverLetterTemplate>> {
+    return this.api.get<Page<CoverLetterTemplate>>(API_ROUTES.coverLetterTemplates.root(), {
+      params: new HttpParams().set('limit', limit).set('offset', offset),
+    });
+  }
+
+  /** Every template, walked page by page — pickers sort and search them locally. */
   list(): Observable<CoverLetterTemplate[]> {
-    return this.api.get<CoverLetterTemplate[]>(API_ROUTES.coverLetterTemplates.root());
+    return fetchAllPages((limit, offset) => this.listPage(limit, offset)).pipe(
+      map((page) => page.items),
+    );
   }
 
   create(payload: CoverLetterTemplateUpsert): Observable<CoverLetterTemplate> {

@@ -13,8 +13,15 @@ class ContactsRepositoryPort(Protocol):
         """Replace the whole snapshot (imports are full exports); returns count."""
         ...
 
-    def list_all(self, company: str | None = None) -> list[Contact]:
-        """All contacts, optionally filtered by normalized company match."""
+    def list_all(
+        self, company: str | None = None, *, limit: int | None = None, offset: int = 0
+    ) -> list[Contact]:
+        """Contacts ordered by name, optionally filtered by normalized company
+        match; ``limit=None`` returns every row."""
+        ...
+
+    def count(self, company: str | None = None) -> int:
+        """Rows ``list_all`` would match for ``company``, ignoring the window."""
         ...
 
     def find_by_company(self, company_normalized: str) -> list[Contact]: ...

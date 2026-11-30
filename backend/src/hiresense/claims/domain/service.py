@@ -21,8 +21,17 @@ class CandidateClaimService:
             raise ValueError(f"Candidate claim {claim_id} not found")
         return claim
 
-    def list(self, status: ClaimVerificationStatus | None = None) -> list[CandidateClaim]:
-        return self._repository.list_all(status)
+    def list(
+        self,
+        status: ClaimVerificationStatus | None = None,
+        *,
+        limit: int | None = None,
+        offset: int = 0,
+    ) -> list[CandidateClaim]:
+        return self._repository.list_all(status, limit=limit, offset=offset)
+
+    def count(self, status: ClaimVerificationStatus | None = None) -> int:
+        return self._repository.count(status)
 
     def list_verified_for_readiness(self) -> list[CandidateClaim]:
         """Return only candidate statements explicitly approved for use as evidence."""

@@ -14,6 +14,7 @@ from hiresense.inbox.domain import DetectedSignal, InboundEmail, SignalState
 from hiresense.tracking.api.dependencies import get_tracking_service
 from hiresense.tracking.domain import InvalidStatusTransitionError, TrackingService
 from hiresense.tracking.domain.models import ApplicationStatus
+from hiresense.shared.kernel import Page, PageParams, get_wide_page_params
 
 router = APIRouter(tags=["inbox"], dependencies=[Depends(require_auth)])
 
@@ -49,12 +50,15 @@ async def ingest_email(
     return signal
 
 
-@router.get("/inbox/signals", response_model=list[DetectedSignal])
+@router.get("/inbox/signals", response_model=Page[DetectedSignal])
 def list_signals(
     provider: Annotated[InboxProvider, Depends(get_inbox_provider)],
+    page: Annotated[PageParams, Depends(get_wide_page_params)],
     state: SignalState | None = None,
-) -> list[DetectedSignal]:
-    return provider.get_repo().list(state=state)
+) -> Page[DetectedSignal]:
+    repo = provider.get_repo()
+    rows = repo.list(state=state, limit=page.limit, offset=page.offset)
+    return Page[DetectedSignal].of(rows, total=repo.count(state=state), params=page)
 
 
 @router.post("/inbox/signals/{signal_id}/confirm", response_model=DetectedSignal)

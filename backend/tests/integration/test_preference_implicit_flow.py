@@ -159,7 +159,7 @@ async def test_status_change_records_implicit_signal() -> None:
         # No implicit signals yet.
         r = await client.get("/preference/signals")
         assert r.status_code == 200, r.text
-        assert r.json() == []
+        assert r.json() == {"items": [], "total": 0, "limit": 500, "offset": 0, "total_pages": 0}
 
         # Transition the tracked application to "offered".
         r = await client.patch(
@@ -175,7 +175,7 @@ async def test_status_change_records_implicit_signal() -> None:
         for _ in range(50):
             r = await client.get("/preference/signals")
             assert r.status_code == 200, r.text
-            signals = r.json()
+            signals = r.json()["items"]
             if signals:
                 signal_seen = True
                 break

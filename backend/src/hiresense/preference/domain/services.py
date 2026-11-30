@@ -163,8 +163,11 @@ class PreferenceService:
             )
         return view
 
-    def list_signals(self) -> list[FeedbackSignal]:
-        return self._repo.list_signals()
+    def list_signals(self, *, limit: int | None = None, offset: int = 0) -> list[FeedbackSignal]:
+        return self._repo.list_signals(limit=limit, offset=offset)
+
+    def count_signals(self) -> int:
+        return self._repo.count_signals()
 
     async def explain(self) -> PreferenceExplanation:
         model = self._repo.get_model()

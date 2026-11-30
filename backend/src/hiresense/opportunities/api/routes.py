@@ -4,15 +4,14 @@ import uuid
 from datetime import date
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query
 
 from hiresense.identity.api.dependencies import require_auth
-from hiresense.shared.kernel import resolve_page_limit
+from hiresense.shared.kernel import Page, PageParams, make_page_params
 from hiresense.opportunities.api.dependencies import get_opportunities_service
 from hiresense.opportunities.api.schemas import (
     FetchOpportunitiesResponse,
     OpportunityResponse,
-    PaginatedOpportunitiesResponse,
 )
 from hiresense.opportunities.domain.models import OpportunityKind
 from hiresense.opportunities.domain.services import OpportunityIngestionService
@@ -25,21 +24,14 @@ router = APIRouter(
     dependencies=[Depends(require_auth)],
 )
 
-# Fallbacks when the router is mounted without app.state.settings (bare-app unit
-# tests). Match the config defaults in config/groups/opportunities.py.
-_DEFAULT_PAGE_SIZE = 50
-_MAX_PAGE_SIZE = 100
-
-
-def _page_size(request: Request, page_size: int | None) -> int:
-    settings = getattr(request.app.state, "settings", None)
-    return resolve_page_limit(
-        page_size,
-        default=(
-            settings.opportunities_default_page_size if settings is not None else _DEFAULT_PAGE_SIZE
-        ),
-        maximum=(settings.opportunities_max_page_size if settings is not None else _MAX_PAGE_SIZE),
-    )
+# Every row carries a match score, so this list pages smaller than the stock
+# DEFAULT_PAGE_SIZE/MAX_PAGE_SIZE. Fallbacks match config/groups/opportunities.py.
+_opportunity_page_params = make_page_params(
+    default_setting="opportunities_default_page_size",
+    maximum_setting="opportunities_max_page_size",
+    fallback_default=50,
+    fallback_maximum=100,
+)
 
 
 async def _candidate_skills(profile_service: ProfileService) -> list[str]:
@@ -49,9 +41,8 @@ async def _candidate_skills(profile_service: ProfileService) -> list[str]:
     return skills
 
 
-@router.get("", response_model=PaginatedOpportunitiesResponse)
+@router.get("", response_model=Page[OpportunityResponse])
 async def list_opportunities(
-    request: Request,
     kind: OpportunityKind | None = None,
     topic: str | None = None,
     topics: Annotated[list[str] | None, Query()] = None,
@@ -65,13 +56,10 @@ async def list_opportunities(
     matched_only: bool = True,
     status: str = "open",
     sort: str = "match_desc",
-    page: int = Query(1, ge=1),
-    page_size: int | None = Query(None, ge=1),
+    page: PageParams = Depends(_opportunity_page_params),
     service: OpportunityIngestionService = Depends(get_opportunities_service),
     profile_service: ProfileService = Depends(get_profile_service),
-) -> PaginatedOpportunitiesResponse:
-    limit = _page_size(request, page_size)
-    offset = (page - 1) * limit
+) -> Page[OpportunityResponse]:
     skills = await _candidate_skills(profile_service)
     # Without a profile, matched_only would hide almost nothing useful — keep feed browsable.
     effective_matched = matched_only and bool(skills)
@@ -90,8 +78,8 @@ async def list_opportunities(
         sort=sort,
         matched_only=effective_matched,
         candidate_skills=skills,
-        limit=limit,
-        offset=offset,
+        limit=page.limit,
+        offset=page.offset,
     )
     total = service.count(
         kind=kind,
@@ -117,12 +105,7 @@ async def list_opportunities(
         )
         for opp, score in scored
     ]
-    return PaginatedOpportunitiesResponse(
-        items=items,
-        total=total,
-        page=page,
-        page_size=limit,
-    )
+    return Page[OpportunityResponse].of(items, total=total, params=page)
 
 
 @router.get("/{opportunity_id}", response_model=OpportunityResponse)

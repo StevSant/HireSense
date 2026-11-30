@@ -25,9 +25,17 @@ def _to_domain(row: CoverLetterTemplateOrm) -> CoverLetterTemplate:
 
 
 class CoverLetterTemplateRepository(SqlRepository):
-    def list_all(self) -> list[CoverLetterTemplate]:
-        stmt = select(CoverLetterTemplateOrm).order_by(CoverLetterTemplateOrm.updated_at.desc())
+    def list_all(self, *, limit: int | None = None, offset: int = 0) -> list[CoverLetterTemplate]:
+        stmt = (
+            select(CoverLetterTemplateOrm)
+            .order_by(CoverLetterTemplateOrm.updated_at.desc(), CoverLetterTemplateOrm.id)
+            .limit(limit)
+            .offset(offset)
+        )
         return self._select_all(stmt, _to_domain)
+
+    def count(self) -> int:
+        return self._count(select(CoverLetterTemplateOrm))
 
     def get(self, id: uuid.UUID) -> CoverLetterTemplate | None:
         return self._get_by_pk(CoverLetterTemplateOrm, id, _to_domain)

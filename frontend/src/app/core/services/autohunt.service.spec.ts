@@ -59,14 +59,22 @@ describe('AutohuntService', () => {
     const req = httpMock.expectOne((r) => r.url === '/api/autohunt/digests');
     expect(req.request.method).toBe('GET');
     expect(req.request.params.get('limit')).toBe('20');
-    req.flush([]);
+    expect(req.request.params.has('offset')).toBe(false);
+    req.flush({ items: [], total: 0, limit: 20, offset: 0, total_pages: 0 });
   });
 
   it('listRecent honors a custom limit', () => {
     service.listRecent(5).subscribe();
     const req = httpMock.expectOne((r) => r.url === '/api/autohunt/digests');
     expect(req.request.params.get('limit')).toBe('5');
-    req.flush([]);
+    req.flush({ items: [], total: 0, limit: 5, offset: 0, total_pages: 0 });
+  });
+
+  it('listRecent sends an offset to reach older digests', () => {
+    service.listRecent(5, undefined, 10).subscribe();
+    const req = httpMock.expectOne((r) => r.url === '/api/autohunt/digests');
+    expect(req.request.params.get('offset')).toBe('10');
+    req.flush({ items: [], total: 12, limit: 5, offset: 10, total_pages: 3 });
   });
 
   it('run POSTs /autohunt/run with an empty body', () => {

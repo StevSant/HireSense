@@ -59,10 +59,11 @@ def _settings(default: int, maximum: int) -> SimpleNamespace:
     )
 
 
-async def _get(app: FastAPI, params: dict) -> None:
+async def _get(app: FastAPI, params: dict) -> dict:
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         response = await client.get("/opportunities", params=params)
     assert response.status_code == 200
+    return response.json()
 
 
 @pytest.mark.asyncio
@@ -80,7 +81,7 @@ async def test_explicit_page_size_is_clamped_to_configured_maximum() -> None:
     service = FakeOpportunityService()
     app = _build_app(service, _settings(default=7, maximum=9))
 
-    await _get(app, {"page_size": 500})
+    await _get(app, {"limit": 500})
 
     assert service.limits == [9]
 
@@ -90,10 +91,11 @@ async def test_explicit_page_size_below_maximum_is_honoured() -> None:
     service = FakeOpportunityService()
     app = _build_app(service, _settings(default=7, maximum=90))
 
-    await _get(app, {"page_size": 25, "page": 3})
+    body = await _get(app, {"limit": 25, "offset": 50})
 
     assert service.limits == [25]
     assert service.offsets == [50]
+    assert body == {"items": [], "total": 0, "limit": 25, "offset": 50, "total_pages": 0}
 
 
 @pytest.mark.asyncio
@@ -102,6 +104,6 @@ async def test_falls_back_to_module_constants_without_settings() -> None:
     app = _build_app(service, settings=None)
 
     await _get(app, {})
-    await _get(app, {"page_size": 5000})
+    await _get(app, {"limit": 5000})
 
     assert service.limits == [50, 100]

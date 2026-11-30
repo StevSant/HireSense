@@ -39,8 +39,8 @@ export class DraftsComponent implements OnInit {
       .listDrafts()
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: (drafts) => {
-          this.drafts.set(drafts);
+        next: (page) => {
+          this.drafts.set(page.items);
           this.loading.set(false);
         },
         error: (err) => {

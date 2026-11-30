@@ -145,8 +145,13 @@ class OutreachService:
                 f"Recipient domain '{domain}' is not in the outreach allowlist"
             )
 
-    def list_for(self, application_id: uuid.UUID) -> list[OutreachEvent]:
-        return self._repo.list_for(application_id)
+    def list_for(
+        self, application_id: uuid.UUID, *, limit: int | None = None, offset: int = 0
+    ) -> list[OutreachEvent]:
+        return self._repo.list_for(application_id, limit=limit, offset=offset)
+
+    def count_for(self, application_id: uuid.UUID) -> int:
+        return self._repo.count_for(application_id)
 
     def due_followups(self) -> list[OutreachNudge]:
         now = datetime.now(timezone.utc)

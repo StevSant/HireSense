@@ -41,9 +41,10 @@ describe('PreferenceService', () => {
 
   it('signals GETs /preference/signals', () => {
     service.signals().subscribe();
-    const req = httpMock.expectOne('/api/preference/signals');
+    const req = httpMock.expectOne((r) => r.url === '/api/preference/signals');
     expect(req.request.method).toBe('GET');
-    req.flush([]);
+    expect(req.request.params.get('offset')).toBe('0');
+    req.flush({ items: [], total: 0, limit: 100, offset: 0, total_pages: 0 });
   });
 
   it('reset POSTs to /preference/reset', () => {

@@ -23,6 +23,11 @@ def fingerprint_matches(
     serializer joins text nodes with spaces and the DOM does not, and neither
     difference means a different field. The serializer truncates labels, so a
     label at that cap only has to be a prefix of the live one.
+
+    Known limit: when BOTH labels are empty, only the field type is compared,
+    so a swap between two unlabelled inputs of the same type passes. There is
+    nothing else stable to compare; the serializer's structural `_css_path`
+    selectors are what make such a swap unlikely in practice.
     """
     if normalize_field_type(live_type) != expected_type:
         return False

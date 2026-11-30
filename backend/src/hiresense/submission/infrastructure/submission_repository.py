@@ -135,7 +135,13 @@ class SubmissionRepositoryImpl(SqlRepository):
         an earlier read (resume an escalated attempt, escalate a leased one)
         cannot land on a row that a human or the sweep moved in between.
         None when the row no longer matches, or is gone.
+
+        Fail-closed: a write that targets a leased status (claimed/in_progress)
+        must name the lease token it holds. Omitting it would let a fenced-out
+        runner's write land (#277), so it is a programming error, not a no-op.
         """
+        if lease_token is None and any(s.value in _LEASED for s in allowed):
+            raise ValueError("update_if_status on a leased status requires lease_token")
         with self._session_factory() as session:
             stmt = (
                 select(SubmissionAttemptOrm)

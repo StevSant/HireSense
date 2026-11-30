@@ -302,16 +302,28 @@ def test_update_if_status_writes_only_from_an_allowed_status(repo):
         update={"status": SubmissionStatus.ESCALATED, "escalation_reason": "r"}
     )
 
-    assert repo.update_if_status(escalate, allowed=leased) is None  # still queued
-    assert repo.get(created.id).status is SubmissionStatus.QUEUED
+    assert repo.update_if_status(escalate, allowed=leased, lease_token="none-yet") is None
+    assert repo.get(created.id).status is SubmissionStatus.QUEUED  # still queued
 
-    repo.lease("runner-a", capacity=1, lease_seconds=60, now=datetime.now(timezone.utc))
-    written = repo.update_if_status(escalate, allowed=leased)
+    [held] = repo.lease("runner-a", capacity=1, lease_seconds=60, now=datetime.now(timezone.utc))
+    written = repo.update_if_status(escalate, allowed=leased, lease_token=held.lease_token)
     assert written.status is SubmissionStatus.ESCALATED
     assert repo.get(created.id).escalation_reason == "r"
 
     missing = escalate.model_copy(update={"id": uuid.uuid4()})
-    assert repo.update_if_status(missing, allowed=leased) is None
+    assert repo.update_if_status(missing, allowed=leased, lease_token=held.lease_token) is None
+
+
+def test_update_if_status_refuses_a_leased_write_without_a_token(repo):
+    """Fail-closed fencing: forgetting the token must not silently skip the check."""
+    created = repo.create(_attempt())
+    repo.lease("runner-a", capacity=1, lease_seconds=60, now=datetime.now(timezone.utc))
+    done = created.model_copy(update={"status": SubmissionStatus.SUBMITTED})
+    leased = frozenset({SubmissionStatus.CLAIMED, SubmissionStatus.IN_PROGRESS})
+
+    with pytest.raises(ValueError, match="requires lease_token"):
+        repo.update_if_status(done, allowed=leased)
+    assert repo.get(created.id).status is SubmissionStatus.CLAIMED
 
 
 def test_update_if_status_can_also_require_unchanged_evidence(repo):

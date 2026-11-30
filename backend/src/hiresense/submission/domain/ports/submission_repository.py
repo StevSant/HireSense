@@ -35,7 +35,8 @@ class SubmissionRepository(Protocol):
         `allowed` and, when given, the stored evidence still equals
         `expected_evidence` and the stored lease token still equals
         `lease_token` (one locked read-check-write). None otherwise, or when
-        the attempt does not exist."""
+        the attempt does not exist. Raises ValueError when `allowed` includes a
+        leased status but no `lease_token` is given (fail-closed fencing)."""
         ...
 
     def has_live_attempt(self, application_id: uuid.UUID) -> bool: ...

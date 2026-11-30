@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from datetime import date
+from datetime import UTC, date, datetime
 
 from hiresense.opportunities.domain.models import Opportunity
 
@@ -64,7 +64,7 @@ def actionable_deadline(opp: Opportunity) -> date | None:
 
 def is_stale(opp: Opportunity, *, today: date | None = None) -> bool:
     """True when the CFP/application window or the event itself is already over."""
-    today = today or date.today()
+    today = today or datetime.now(UTC).date()
     deadline = actionable_deadline(opp)
     if deadline is not None and deadline < today:
         return True

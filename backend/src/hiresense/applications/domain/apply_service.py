@@ -168,7 +168,9 @@ class ApplyService:
             candidate_email=contact.email if contact else None,
             candidate_phone=contact.phone if contact else None,
             company=tracked.company,
-            date_str=datetime.now().strftime("%B %d, %Y"),
+            # The letter is dated for its reader, so use the host's local calendar
+            # day (an aware local time), not UTC, which can be a day ahead.
+            date_str=datetime.now().astimezone().strftime("%B %d, %Y"),
         )
         return await self._latex.compile_to_pdf(tex_source)
 

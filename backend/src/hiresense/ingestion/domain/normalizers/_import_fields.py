@@ -84,7 +84,10 @@ def parse_posted_date(value: Any) -> datetime | None:
         "%Y-%m-%d",
     ):
         try:
-            dt = datetime.strptime(text.replace("Z", "+0000") if "%z" in fmt else text, fmt)
+            # Offset-less formats parse naive; the next line pins them to UTC.
+            dt = datetime.strptime(  # noqa: DTZ007
+                text.replace("Z", "+0000") if "%z" in fmt else text, fmt
+            )
             return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
         except ValueError:
             continue

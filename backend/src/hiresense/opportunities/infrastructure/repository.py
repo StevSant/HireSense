@@ -128,7 +128,7 @@ class OpportunitiesRepository(SqlRepository):
                 )
             )
         if hide_stale:
-            today = date.today()
+            today = datetime.now(timezone.utc).date()
             deadline = func.coalesce(
                 OpportunityOrm.application_deadline,
                 OpportunityOrm.cfp_deadline,

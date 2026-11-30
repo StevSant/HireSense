@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from uuid import uuid4
 
 from hiresense.opportunities.domain.models import Opportunity, OpportunityKind
@@ -14,6 +14,11 @@ from hiresense.opportunities.domain.services import OpportunityIngestionService
 from hiresense.opportunities.infrastructure.in_memory_repository import (
     InMemoryOpportunitiesRepository,
 )
+
+
+def _today() -> date:
+    # Same clock as is_stale(): the UTC calendar day.
+    return datetime.now(UTC).date()
 
 
 def _opp(**kwargs) -> Opportunity:
@@ -30,8 +35,8 @@ def _opp(**kwargs) -> Opportunity:
         "source": "curated",
         "source_id": "x",
         "status": "open",
-        "start_date": date.today() + timedelta(days=60),
-        "application_deadline": date.today() + timedelta(days=30),
+        "start_date": _today() + timedelta(days=60),
+        "application_deadline": _today() + timedelta(days=30),
     }
     defaults.update(kwargs)
     return Opportunity(**defaults)
@@ -64,14 +69,14 @@ def test_is_funded_for_grants_and_explicit_funding() -> None:
 
 
 def test_is_stale_for_past_deadlines_and_events() -> None:
-    assert is_stale(_opp(application_deadline=date.today() - timedelta(days=1))) is True
-    assert is_stale(_opp(cfp_deadline=date.today() + timedelta(days=1))) is False
+    assert is_stale(_opp(application_deadline=_today() - timedelta(days=1))) is True
+    assert is_stale(_opp(cfp_deadline=_today() + timedelta(days=1))) is False
     assert (
         is_stale(
             _opp(
                 application_deadline=None,
                 cfp_deadline=None,
-                start_date=date.today() - timedelta(days=2),
+                start_date=_today() - timedelta(days=2),
                 end_date=None,
             )
         )
@@ -103,14 +108,14 @@ def test_service_filters_and_relevance_sort() -> None:
                 source_id="rustconf",
                 topics=["rust"],
                 description="Systems programming",
-                application_deadline=date.today() + timedelta(days=10),
-                start_date=date.today() + timedelta(days=40),
+                application_deadline=_today() + timedelta(days=10),
+                start_date=_today() + timedelta(days=40),
             ),
             _opp(
                 title="Expired CFP",
                 source_id="expired",
                 topics=["ai"],
-                application_deadline=date.today() - timedelta(days=5),
+                application_deadline=_today() - timedelta(days=5),
             ),
         ]
     )

@@ -41,7 +41,7 @@ def test_parse_garbage_string_returns_none() -> None:
 
 
 def test_parse_existing_datetime_adds_utc_if_naive() -> None:
-    naive = datetime(2026, 5, 20, 12, 0)
+    naive = datetime(2026, 5, 20, 12, 0)  # noqa: DTZ001 — naive input is the case under test
     result = parse_iso_date(naive)
     assert result is not None
     assert result.tzinfo is not None

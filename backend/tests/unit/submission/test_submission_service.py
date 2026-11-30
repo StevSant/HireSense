@@ -6,6 +6,7 @@ import pytest
 from hiresense.submission.domain import (
     SUBMIT_CLICKED_KEY,
     SUBMIT_INTENT_KEY,
+    UNLABELLED_FIELDS_QUESTION_PREFIX,
     AnswerSource,
     AttemptNotEscalated,
     AttemptNotLeased,
@@ -617,3 +618,65 @@ def test_heartbeat_on_an_attempt_no_runner_holds_changes_nothing(status):
 
 def test_heartbeat_on_a_missing_attempt_returns_none():
     assert _svc().heartbeat(uuid.uuid4()) is None
+
+
+# --- #275: escalations whose every field is unlabelled -----------------------
+
+
+async def test_all_unlabelled_fields_keep_a_placeholder_question_quoting_the_reason():
+    repo = _Repo()
+    agent = _Agent(
+        EscalateAction(
+            reason="Two  required\nfields cannot be grounded",
+            fields=["div > input:nth-of-type(1)", "div > input:nth-of-type(2)"],
+        )
+    )
+    svc = _svc(repo, agent=agent)
+    attempt = _enqueue(svc)
+    observation = _observation(
+        ("div > input:nth-of-type(1)", ""), ("div > input:nth-of-type(2)", "   ")
+    )
+    await svc.observe(attempt.id, observation=observation, context=None)
+
+    [question] = repo.get(attempt.id).escalated_fields
+    assert question.startswith(UNLABELLED_FIELDS_QUESTION_PREFIX)
+    assert '"Two required fields cannot be grounded"' in question
+    # Never a selector: that is what #270 keeps out of the review queue.
+    assert "nth-of-type" not in question
+
+
+async def test_an_escalation_naming_no_fields_gets_no_placeholder():
+    """A field-less escalation (a captcha, say) asks no question; the placeholder
+    is only for fields that existed but could not be labelled."""
+    repo = _Repo()
+    svc = _svc(repo, agent=_Agent(EscalateAction(reason="captcha", fields=[])))
+    attempt = _enqueue(svc)
+    await svc.observe(attempt.id, observation=_observation(), context=None)
+    assert repo.get(attempt.id).escalated_fields == []
+
+
+async def test_a_labelled_field_leaves_no_placeholder():
+    repo = _Repo()
+    agent = _Agent(EscalateAction(reason="x", fields=["#salary", "div > input"]))
+    svc = _svc(repo, agent=agent)
+    attempt = _enqueue(svc)
+    observation = _observation(("#salary", "Desired salary"), ("div > input", ""))
+    await svc.observe(attempt.id, observation=observation, context=None)
+    assert repo.get(attempt.id).escalated_fields == ["Desired salary"]
+
+
+async def test_the_placeholder_answer_never_reaches_the_answer_bank():
+    repo, bank = _Repo(), _Bank()
+    agent = _Agent(EscalateAction(reason="Unlabelled", fields=["#a", "#b"]))
+    svc = _svc(repo, agent=agent, bank=bank)
+    attempt = _enqueue(svc)
+    observation = _observation(("#a", ""), ("#b", ""), ("#c", "Start date"))
+    await svc.observe(attempt.id, observation=observation, context=None)
+    [placeholder] = repo.get(attempt.id).escalated_fields
+
+    resumed = await svc.resume(
+        attempt.id, {placeholder: "They are optional, skip them", "Start date": "March"}
+    )
+    assert resumed.status is SubmissionStatus.QUEUED
+    # Real questions are still taught; the placeholder is not a question.
+    assert bank.remembered == [("Start date", "March")]

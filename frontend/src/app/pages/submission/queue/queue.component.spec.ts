@@ -109,6 +109,40 @@ describe('QueueComponent', () => {
     expect(fixture.componentInstance.error()).toBe('boom');
   });
 
+  it('shows the unlabelled-fields placeholder without its prefix and requires a note', () => {
+    const placeholder = '[Unlabelled form fields] The agent could not fill some fields.';
+    const fixture = createAndLoad([{ ...ESCALATED, escalated_fields: [placeholder] }]);
+    const component = fixture.componentInstance;
+    component.toggle('att-1');
+    fixture.detectChanges();
+
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).toContain('The agent could not fill some fields.');
+    expect(text).not.toContain('[Unlabelled form fields]');
+    expect(component.canResume(component.attempts()[0])).toBe(false);
+
+    component.setAnswer('att-1', placeholder, 'They are optional');
+    component.resume(component.attempts()[0]);
+    httpMock.expectOne('/api/submission/attempts/att-1/resume').flush({});
+    httpMock.expectOne('/api/submission/attempts?limit=50&status=escalated').flush([]);
+    // The placeholder reply is not a profile answer, so the notice does not claim it was saved.
+    expect(component.notice()).toBe('Queued for another attempt.');
+  });
+
+  it('surfaces a 409 refusal from resume', () => {
+    const fixture = createAndLoad();
+    const component = fixture.componentInstance;
+    component.setAnswer('att-1', 'Desired salary', '70000 EUR');
+    component.resume(component.attempts()[0]);
+    httpMock
+      .expectOne('/api/submission/attempts/att-1/resume')
+      .flush(
+        { detail: 'This application is queued, not waiting for review' },
+        { status: 409, statusText: 'Conflict' },
+      );
+    expect(component.error()).toContain('not waiting for review');
+  });
+
   it('toggles a row open and closed', () => {
     const fixture = createAndLoad();
     const component = fixture.componentInstance;

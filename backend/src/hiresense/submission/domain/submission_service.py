@@ -33,6 +33,10 @@ from hiresense.submission.domain.submission_event_kind import SubmissionEventKin
 from hiresense.submission.domain.submission_status import SubmissionStatus
 from hiresense.submission.domain.submit_clicked_key import SUBMIT_CLICKED_KEY
 from hiresense.submission.domain.submit_intent_key import SUBMIT_INTENT_KEY
+from hiresense.submission.domain.unlabelled_fields_question import unlabelled_fields_question
+from hiresense.submission.domain.unlabelled_fields_question_prefix import (
+    UNLABELLED_FIELDS_QUESTION_PREFIX,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -246,7 +250,9 @@ class SubmissionService:
                     update={
                         "status": SubmissionStatus.ESCALATED,
                         "escalation_reason": action.reason,
-                        "escalated_fields": self._questions(action.fields, observation),
+                        "escalated_fields": self._questions(
+                            action.fields, observation, reason=action.reason
+                        ),
                         "finished_at": self._clock(),
                     }
                 ),
@@ -255,7 +261,9 @@ class SubmissionService:
         return action
 
     @staticmethod
-    def _questions(fields: list[str], observation: PageObservation | None) -> list[str]:
+    def _questions(
+        fields: list[str], observation: PageObservation | None, *, reason: str
+    ) -> list[str]:
         """The questions a human must answer, never the selectors behind them.
 
         The form agent names the fields it could not answer by selector. The
@@ -266,6 +274,13 @@ class SubmissionService:
         label has no question to key an answer on and is dropped (the reason
         and the audit tape still name it). Entries that are not observed
         selectors are already questions and are kept.
+
+        When the agent named fields but every one was unlabelled, nothing
+        survives, and an escalation with no question lets resume go through
+        without a human answering anything -- only for the agent to escalate
+        again. One placeholder question quoting the reason is kept instead
+        (`unlabelled_fields_question`); `resume` never writes its reply to the
+        answer bank.
         """
         labels = {f.selector: f.label for f in observation.fields} if observation else {}
         questions: list[str] = []
@@ -273,6 +288,8 @@ class SubmissionService:
             question = " ".join(labels.get(field, field).split())
             if question and question not in questions:
                 questions.append(question)
+        if fields and not questions:
+            return [unlabelled_fields_question(reason)]
         return questions
 
     def _record(self, attempt_id: uuid.UUID, action: AgentAction) -> None:
@@ -430,7 +447,9 @@ class SubmissionService:
         """Take the human's answers, teach them to the answer bank, re-queue.
 
         The write-back is the point: the same question must not escalate twice.
-        It is skipped for runner-reported escalations, which ask no question.
+        It is skipped for runner-reported escalations, which ask no question,
+        and for the unlabelled-fields placeholder, which is not a question any
+        form asks (see `unlabelled_fields_question`).
 
         Only an escalated attempt can be resumed (AttemptNotEscalated
         otherwise): on a claimed or in-progress one, re-queuing would wipe the
@@ -454,7 +473,11 @@ class SubmissionService:
         if attempt.evidence.get(_ESCALATED_BY_KEY) == _RUNNER:
             pairs: list[tuple[str, str]] = []
         else:
-            pairs = [(q, a) for q, a in answers.items() if a and a.strip()]
+            pairs = [
+                (q, a)
+                for q, a in answers.items()
+                if a and a.strip() and not q.startswith(UNLABELLED_FIELDS_QUESTION_PREFIX)
+            ]
         if pairs:
             try:
                 await self._bank.remember(pairs)

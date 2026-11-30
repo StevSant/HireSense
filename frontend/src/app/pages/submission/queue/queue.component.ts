@@ -10,6 +10,7 @@ import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { SubmissionService } from '../../../core/services/submission.service';
 import { SubmissionAttempt } from '@core/contracts/submission.model';
+import { UNLABELLED_FIELDS_QUESTION_PREFIX } from './unlabelled-fields-question-prefix';
 
 @Component({
   selector: 'app-submission-queue',
@@ -74,6 +75,18 @@ export class QueueComponent implements OnInit {
     }));
   }
 
+  /** True for the backend's unlabelled-fields placeholder, which is not a profile question. */
+  isPlaceholder(field: string): boolean {
+    return field.startsWith(UNLABELLED_FIELDS_QUESTION_PREFIX);
+  }
+
+  /** The text to show for a field: the placeholder loses its machine-readable prefix. */
+  questionText(field: string): string {
+    return this.isPlaceholder(field)
+      ? field.slice(UNLABELLED_FIELDS_QUESTION_PREFIX.length).trim()
+      : field;
+  }
+
   canResume(attempt: SubmissionAttempt): boolean {
     const given = this.answers()[attempt.id] ?? {};
     return attempt.escalated_fields.every((field) => (given[field] ?? '').trim().length > 0);
@@ -90,8 +103,11 @@ export class QueueComponent implements OnInit {
       .subscribe({
         next: () => {
           this.busyId.set(null);
+          const savesAnswers = attempt.escalated_fields.some((field) => !this.isPlaceholder(field));
           this.notice.set(
-            'Queued for another attempt. Your answers were saved to your profile, so this question will not be asked again.',
+            savesAnswers
+              ? 'Queued for another attempt. Your answers were saved to your profile, so this question will not be asked again.'
+              : 'Queued for another attempt.',
           );
           this.clearAnswers(attempt.id);
           this.load();

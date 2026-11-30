@@ -43,7 +43,7 @@
 
               @for (field of attempt.escalated_fields; track field) {
                 <label class="attempt__field">
-                  <span class="attempt__label">{{ field }}</span>
+                  <span class="attempt__label">{{ questionText(field) }}</span>
                   <textarea
                     rows="3"
                     [ngModel]="answerFor(attempt.id, field)"

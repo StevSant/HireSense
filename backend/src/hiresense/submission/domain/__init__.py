@@ -32,6 +32,10 @@ from hiresense.submission.domain.submission_service import SubmissionService
 from hiresense.submission.domain.submission_status import SubmissionStatus
 from hiresense.submission.domain.submit_clicked_key import SUBMIT_CLICKED_KEY
 from hiresense.submission.domain.submit_intent_key import SUBMIT_INTENT_KEY
+from hiresense.submission.domain.unlabelled_fields_question import unlabelled_fields_question
+from hiresense.submission.domain.unlabelled_fields_question_prefix import (
+    UNLABELLED_FIELDS_QUESTION_PREFIX,
+)
 
 __all__ = [
     "AgentAction",
@@ -61,5 +65,7 @@ __all__ = [
     "SUBMIT_CLICKED_KEY",
     "SUBMIT_INTENT_KEY",
     "SubmitAction",
+    "UNLABELLED_FIELDS_QUESTION_PREFIX",
     "UploadFileAction",
+    "unlabelled_fields_question",
 ]

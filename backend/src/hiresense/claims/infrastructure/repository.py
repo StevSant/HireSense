@@ -15,17 +15,34 @@ def _to_domain(row: CandidateClaimOrm) -> CandidateClaim:
     return CandidateClaim.model_validate(row)
 
 
+def _filtered(status: ClaimVerificationStatus | None):
+    statement = select(CandidateClaimOrm)
+    if status is not None:
+        statement = statement.where(CandidateClaimOrm.verification_status == status.value)
+    return statement
+
+
 class CandidateClaimRepository(SqlRepository):
     def get_by_id(self, claim_id: uuid.UUID) -> CandidateClaim | None:
         return self._get_by_pk(CandidateClaimOrm, claim_id, _to_domain)
 
-    def list_all(self, status: ClaimVerificationStatus | None = None) -> list[CandidateClaim]:
-        statement = select(CandidateClaimOrm).order_by(
-            CandidateClaimOrm.created_at.desc(), CandidateClaimOrm.id
+    def list_all(
+        self,
+        status: ClaimVerificationStatus | None = None,
+        *,
+        limit: int | None = None,
+        offset: int = 0,
+    ) -> list[CandidateClaim]:
+        statement = (
+            _filtered(status)
+            .order_by(CandidateClaimOrm.created_at.desc(), CandidateClaimOrm.id)
+            .limit(limit)
+            .offset(offset)
         )
-        if status is not None:
-            statement = statement.where(CandidateClaimOrm.verification_status == status.value)
         return self._select_all(statement, _to_domain)
+
+    def count(self, status: ClaimVerificationStatus | None = None) -> int:
+        return self._count(_filtered(status))
 
     def list_verified(self) -> list[CandidateClaim]:
         return self.list_all(ClaimVerificationStatus.VERIFIED)

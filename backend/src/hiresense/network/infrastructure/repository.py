@@ -37,6 +37,13 @@ def _to_domain(row: NetworkContactOrm) -> Contact:
     )
 
 
+def _filtered(company: str | None):
+    stmt = select(NetworkContactOrm)
+    if company is not None:
+        stmt = stmt.where(NetworkContactOrm.company_normalized == normalize_company(company))
+    return stmt
+
+
 class ContactsRepository(SqlRepository):
     """SQL snapshot store; replace_all is atomic — one full export replaces the previous."""
 
@@ -49,12 +56,21 @@ class ContactsRepository(SqlRepository):
             session.commit()
         return len(contacts)
 
-    def list_all(self, company: str | None = None) -> list[Contact]:
-        stmt = select(NetworkContactOrm)
-        if company is not None:
-            key = normalize_company(company)
-            stmt = stmt.where(NetworkContactOrm.company_normalized == key)
+    def list_all(
+        self, company: str | None = None, *, limit: int | None = None, offset: int = 0
+    ) -> list[Contact]:
+        stmt = (
+            _filtered(company)
+            .order_by(
+                NetworkContactOrm.last_name, NetworkContactOrm.first_name, NetworkContactOrm.id
+            )
+            .limit(limit)
+            .offset(offset)
+        )
         return self._select_all(stmt, _to_domain)
+
+    def count(self, company: str | None = None) -> int:
+        return self._count(_filtered(company))
 
     def find_by_company(self, company_normalized: str) -> list[Contact]:
         stmt = select(NetworkContactOrm).where(

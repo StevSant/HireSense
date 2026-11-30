@@ -4,11 +4,18 @@ import { provideHttpClientTesting, HttpTestingController } from '@angular/common
 import { ApplicationsService } from './applications.service';
 import { ApplicationListItem } from '@core/contracts/application-list-item.model';
 import { PagedResult } from '@core/contracts/paged-result.model';
+import { Page } from '@core/contracts/page.model';
 import { ApplicationPacket } from '@core/contracts/application-packet.model';
 
 // Spelled out rather than derived from the route table, so a wrong path in
 // api-routes.ts fails here instead of agreeing with itself.
 const BASE = '/api/applications';
+
+// Wrap rows in the backend's Page envelope; limit/offset are irrelevant here.
+function page<T>(items: T[], total: number | string): Page<T> {
+  const count = Number(total);
+  return { items, total: count, limit: 100, offset: 0, total_pages: Math.ceil(count / 100) };
+}
 
 function row(id: number, status = 'saved'): ApplicationListItem {
   return {
@@ -55,16 +62,14 @@ describe('ApplicationsService', () => {
       expect(req.request.method).toBe('GET');
       expect(req.request.params.get('limit')).toBe('50');
       expect(req.request.params.get('offset')).toBe('100');
-      req.flush([], { headers: { 'X-Total-Count': '0' } });
+      req.flush(page([], '0'));
     });
 
-    it('reads the total out of the X-Total-Count header', () => {
+    it('reads the total out of the Page envelope', () => {
       let result: PagedResult<ApplicationListItem> | null = null;
       service.listPage(20, 0).subscribe((r) => (result = r));
 
-      httpMock
-        .expectOne((r) => r.url === BASE)
-        .flush([row(1)], { headers: { 'X-Total-Count': '243' } });
+      httpMock.expectOne((r) => r.url === BASE).flush(page([row(1)], '243'));
 
       expect(result!.total).toBe(243);
       expect(result!.items).toHaveLength(1);
@@ -73,7 +78,7 @@ describe('ApplicationsService', () => {
 
   describe('listAll', () => {
     // Regression: the old list() took no arguments, so it always fetched the
-    // backend's default first page (100) and discarded X-Total-Count. Every
+    // backend's default first page (100) and discarded the server total. Every
     // application past row 100 was silently dropped — and the applications
     // page computes its status-tab badge counts from that truncated set, so
     // the numbers rendered on screen were wrong.
@@ -85,16 +90,20 @@ describe('ApplicationsService', () => {
       const pageSize = Number(first.request.params.get('limit'));
       expect(pageSize).toBeGreaterThan(0);
       first.flush(
-        Array.from({ length: pageSize }, (_, i) => row(i)),
-        { headers: { 'X-Total-Count': String(pageSize + 30) } },
+        page(
+          Array.from({ length: pageSize }, (_, i) => row(i)),
+          String(pageSize + 30),
+        ),
       );
 
       const second = httpMock.expectOne(
         (r) => r.url === BASE && r.params.get('offset') === String(pageSize),
       );
       second.flush(
-        Array.from({ length: 30 }, (_, i) => row(pageSize + i)),
-        { headers: { 'X-Total-Count': String(pageSize + 30) } },
+        page(
+          Array.from({ length: 30 }, (_, i) => row(pageSize + i)),
+          String(pageSize + 30),
+        ),
       );
 
       expect(result!.items).toHaveLength(pageSize + 30);
@@ -107,9 +116,7 @@ describe('ApplicationsService', () => {
       let result: PagedResult<ApplicationListItem> | null = null;
       service.listAll().subscribe((r) => (result = r));
 
-      httpMock
-        .expectOne((r) => r.url === BASE)
-        .flush([row(1), row(2)], { headers: { 'X-Total-Count': '2' } });
+      httpMock.expectOne((r) => r.url === BASE).flush(page([row(1), row(2)], '2'));
 
       expect(result!.items).toHaveLength(2);
       httpMock.verify();
@@ -125,15 +132,19 @@ describe('ApplicationsService', () => {
       const first = httpMock.expectOne((r) => r.url === url && r.params.get('offset') === '0');
       const pageSize = Number(first.request.params.get('limit'));
       first.flush(
-        Array.from({ length: pageSize }, (_, i) => ({ id: `cl-${i}` })),
-        { headers: { 'X-Total-Count': String(pageSize + 5) } },
+        page(
+          Array.from({ length: pageSize }, (_, i) => ({ id: `cl-${i}` })),
+          String(pageSize + 5),
+        ),
       );
 
       httpMock
         .expectOne((r) => r.url === url && r.params.get('offset') === String(pageSize))
         .flush(
-          Array.from({ length: 5 }, (_, i) => ({ id: `cl-${pageSize + i}` })),
-          { headers: { 'X-Total-Count': String(pageSize + 5) } },
+          page(
+            Array.from({ length: 5 }, (_, i) => ({ id: `cl-${pageSize + i}` })),
+            String(pageSize + 5),
+          ),
         );
 
       expect(result!.items).toHaveLength(pageSize + 5);

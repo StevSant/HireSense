@@ -123,7 +123,7 @@ async def test_feedback_builds_then_reset_clears_model() -> None:
         # 3. Signals list contains exactly one entry
         r = await client.get("/preference/signals")
         assert r.status_code == 200, r.text
-        signals = r.json()
+        signals = r.json()["items"]
         assert len(signals) == 1
         assert signals[0]["job_id"] == str(job_id)
 
@@ -141,7 +141,7 @@ async def test_feedback_builds_then_reset_clears_model() -> None:
 
         r = await client.get("/preference/signals")
         assert r.status_code == 200, r.text
-        assert r.json() == []
+        assert r.json() == {"items": [], "total": 0, "limit": 500, "offset": 0, "total_pages": 0}
 
         r = await client.get("/preference/explain")
         assert r.status_code == 200, r.text

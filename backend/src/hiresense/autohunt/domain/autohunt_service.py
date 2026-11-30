@@ -104,8 +104,11 @@ class AutoHuntService:
     def latest(self) -> Digest | None:
         return self._digest_repo.latest()
 
-    def list_recent(self, limit: int, sort: str | None = None) -> list[Digest]:
-        return self._digest_repo.list_recent(limit, sort)
+    def list_recent(self, limit: int, sort: str | None = None, offset: int = 0) -> list[Digest]:
+        return self._digest_repo.list_recent(limit, sort, offset)
+
+    def count(self) -> int:
+        return self._digest_repo.count()
 
     def _persist(self, entries: list[DigestEntry], cutoff: datetime, now: datetime) -> Digest:
         digest = self._digest_repo.add(

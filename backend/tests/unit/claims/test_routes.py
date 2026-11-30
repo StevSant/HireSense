@@ -34,11 +34,16 @@ class FakeCandidateClaimService:
             raise ValueError(f"Candidate claim {claim_id} not found")
         return claim
 
-    def list(self, status: ClaimVerificationStatus | None = None) -> list[CandidateClaim]:
+    def list(
+        self, status: ClaimVerificationStatus | None = None, *, limit=None, offset=0
+    ) -> list[CandidateClaim]:
         claims = list(self.claims.values())
-        return (
-            [claim for claim in claims if claim.verification_status == status] if status else claims
-        )
+        if status:
+            claims = [claim for claim in claims if claim.verification_status == status]
+        return claims[offset : None if limit is None else offset + limit]
+
+    def count(self, status: ClaimVerificationStatus | None = None) -> int:
+        return len(self.list(status))
 
     def update(self, claim_id: uuid.UUID, **fields: object) -> CandidateClaim:
         claim = self.get(claim_id).model_copy(update=fields)
@@ -76,6 +81,21 @@ def test_authenticated_client_can_create_and_verify_a_claim() -> None:
     updated = client.patch(f"/claims/{claim_id}", json={"verification_status": "verified"})
     assert updated.status_code == 200
     assert updated.json()["verification_status"] == "verified"
+
+
+def test_list_claims_returns_a_page_envelope() -> None:
+    service = FakeCandidateClaimService()
+    for i in range(3):
+        service.create(text=f"Claim {i}", source="resume", provenance="cv")
+    client = _client(service)
+
+    full = client.get("/claims").json()
+    window = client.get("/claims", params={"limit": 2, "offset": 2}).json()
+
+    # Omitted limit defaults to the wide window, so existing callers see every row.
+    assert full["total"] == 3 and len(full["items"]) == 3 and full["limit"] == 500
+    assert window == {**window, "total": 3, "limit": 2, "offset": 2, "total_pages": 2}
+    assert len(window["items"]) == 1
 
 
 def test_claims_routes_require_authentication() -> None:

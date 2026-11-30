@@ -115,7 +115,8 @@ async def test_generate_record_list_flow():
         assert rec.status_code == 201
 
         events = await c.get(f"/outreach/events?application_id={app_id}")
-        assert events.status_code == 200 and len(events.json()) == 1
+        assert events.status_code == 200 and len(events.json()["items"]) == 1
+        assert events.json()["total"] == 1
 
 
 @pytest.mark.asyncio

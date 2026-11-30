@@ -227,7 +227,7 @@ def test_list_applications() -> None:
     resp = client.get("/tracking")
 
     assert resp.status_code == 200
-    data = resp.json()
+    data = resp.json()["items"]
     assert len(data) == 2
 
 
@@ -239,12 +239,12 @@ def test_list_applications_paginates_and_reports_total() -> None:
 
     first = client.get("/tracking", params={"limit": 2, "offset": 0})
     assert first.status_code == 200
-    assert len(first.json()) == 2
-    assert first.headers["X-Total-Count"] == "3"
+    assert len(first.json()["items"]) == 2
+    assert first.json()["total"] == 3
 
     second = client.get("/tracking", params={"limit": 2, "offset": 2})
-    assert len(second.json()) == 1
-    assert second.headers["X-Total-Count"] == "3"
+    assert len(second.json()["items"]) == 1
+    assert second.json()["total"] == 3
 
 
 def test_get_application() -> None:

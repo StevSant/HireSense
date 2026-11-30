@@ -77,8 +77,8 @@ export class AutohuntComponent implements OnInit {
       .listRecent(20, this.historySort.token())
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: (digests) => {
-          this.history.set(digests);
+        next: (page) => {
+          this.history.set(page.items);
           this.historyLoading.set(false);
         },
         error: (err) => {

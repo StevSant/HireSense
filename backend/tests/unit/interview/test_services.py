@@ -27,11 +27,16 @@ class FakeRepository:
     def get_by_id(self, id: uuid_mod.UUID) -> Story | None:
         return self._store.get(id)
 
-    def list_all(self, competency: Competency | None = None) -> list[Story]:
+    def list_all(
+        self, competency: Competency | None = None, *, limit=None, offset=0
+    ) -> list[Story]:
         stories = list(self._store.values())
         if competency is not None:
             stories = [s for s in stories if s.competency == competency.value]
-        return stories
+        return stories[offset : None if limit is None else offset + limit]
+
+    def count(self, competency: Competency | None = None) -> int:
+        return len(self.list_all(competency))
 
     def save(self, story: Story) -> Story:
         story.updated_at = datetime.now(timezone.utc)

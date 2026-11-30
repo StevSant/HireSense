@@ -5,12 +5,23 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
-from hiresense.submission.domain import PageObservation, SubmissionStatus
+from hiresense.submission.domain import PageObservation, SubmissionAttempt, SubmissionStatus
 
 
 class LeaseRequest(BaseModel):
     runner_id: str = Field(min_length=1, max_length=64)
     capacity: int = Field(default=1, ge=1, le=20)
+
+
+class LeasedAttempt(SubmissionAttempt):
+    """An attempt as `/lease` hands it to a runner: with its fencing token.
+
+    `SubmissionAttempt` keeps `lease_token` out of every other response; only
+    the runner that just claimed the attempt is given it, and it must send it
+    back (header `X-Lease-Token`) on every later call for the attempt.
+    """
+
+    lease_token: str | None = None
 
 
 class ObserveRequest(BaseModel):

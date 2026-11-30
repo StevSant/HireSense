@@ -44,11 +44,13 @@ class _Repo:
         self.rows[attempt.id] = attempt
         return attempt
 
-    def update_if_status(self, attempt, *, allowed, expected_evidence=None):
+    def update_if_status(self, attempt, *, allowed, expected_evidence=None, lease_token=None):
         current = self.rows.get(attempt.id)
         if current is None or current.status not in allowed:
             return None
         if expected_evidence is not None and current.evidence != expected_evidence:
+            return None
+        if lease_token is not None and current.lease_token != lease_token:
             return None
         self.rows[attempt.id] = attempt
         return attempt
@@ -75,10 +77,12 @@ class _Repo:
     def escalate_expired_submits(self, now, *, reason):
         return []
 
-    def record_submit_intent(self, attempt_id, *, now, lease_expires_at):
+    def record_submit_intent(self, attempt_id, *, lease_token, now, lease_expires_at):
         attempt = self.rows.get(attempt_id)
         leased = (SubmissionStatus.CLAIMED, SubmissionStatus.IN_PROGRESS)
         if attempt is None or attempt.status not in leased:
+            return None
+        if not lease_token or attempt.lease_token != lease_token:
             return None
         if attempt.lease_expires_at is None or attempt.lease_expires_at < now:
             return None
@@ -91,10 +95,12 @@ class _Repo:
         self.rows[attempt_id] = stamped
         return stamped
 
-    def renew_lease(self, attempt_id, *, lease_expires_at):
+    def renew_lease(self, attempt_id, *, lease_token, lease_expires_at):
         attempt = self.rows.get(attempt_id)
         leased = (SubmissionStatus.CLAIMED, SubmissionStatus.IN_PROGRESS)
         if attempt is None or attempt.status not in leased:
+            return None
+        if not lease_token or attempt.lease_token != lease_token:
             return None
         renewed = attempt.model_copy(update={"lease_expires_at": lease_expires_at})
         self.rows[attempt_id] = renewed
@@ -157,10 +163,16 @@ def _enqueue(svc, application_id=None):
     )
 
 
+# The fencing token of the test runner's lease (#277).
+_TOKEN = "lease-1"
+
+
 def _claimed(svc):
     """An attempt a runner holds: observe refuses anything else (#275)."""
     attempt = _enqueue(svc)
-    return svc._repo.update(attempt.model_copy(update={"status": SubmissionStatus.CLAIMED}))
+    return svc._repo.update(
+        attempt.model_copy(update={"status": SubmissionStatus.CLAIMED, "lease_token": _TOKEN})
+    )
 
 
 def test_daily_cap_blocks_further_enqueues():
@@ -193,7 +205,7 @@ async def test_escalate_action_transitions_and_records_fields():
     repo = _Repo()
     svc = _svc(repo, agent=_Agent(EscalateAction(reason="no salary", fields=["#s"])))
     attempt = _claimed(svc)
-    action = await svc.observe(attempt.id, observation=None, context=None)
+    action = await svc.observe(attempt.id, observation=None, context=None, lease_token=_TOKEN)
     assert isinstance(action, EscalateAction)
     stored = repo.get(attempt.id)
     assert stored.status is SubmissionStatus.ESCALATED
@@ -205,7 +217,7 @@ async def test_observe_writes_an_audit_event():
     repo = _Repo()
     svc = _svc(repo, agent=_Agent(SubmitAction(selector="#go", dry_run=True)))
     attempt = _claimed(svc)
-    await svc.observe(attempt.id, observation=None, context=None)
+    await svc.observe(attempt.id, observation=None, context=None, lease_token=_TOKEN)
     assert len(repo.events) == 1
     assert repo.events[0].payload["dry_run"] is True
 
@@ -230,7 +242,7 @@ async def test_pii_values_are_hashed_on_the_audit_tape():
     ]
     svc = _svc(repo, agent=_Agent(FillFieldsAction(fills=fills)))
     attempt = _claimed(svc)
-    await svc.observe(attempt.id, observation=None, context=None)
+    await svc.observe(attempt.id, observation=None, context=None, lease_token=_TOKEN)
 
     recorded = repo.events[0].payload["fills"]
     assert recorded[0]["value"].startswith("sha256:")
@@ -242,7 +254,7 @@ async def test_pii_values_are_hashed_on_the_audit_tape():
 
 async def test_observe_on_a_missing_attempt_raises():
     with pytest.raises(ValueError):
-        await _svc().observe(uuid.uuid4(), observation=None, context=None)
+        await _svc().observe(uuid.uuid4(), observation=None, context=None, lease_token=_TOKEN)
 
 
 async def test_resume_writes_answers_to_the_bank_and_requeues():
@@ -293,9 +305,10 @@ def test_abandon_is_terminal():
 
 def test_complete_records_evidence():
     svc = _svc()
-    attempt = _enqueue(svc)
+    attempt = _claimed(svc)
     done = svc.complete(
         attempt.id,
+        lease_token=_TOKEN,
         status=SubmissionStatus.SUBMITTED,
         evidence={"final_url": "https://x.test/thanks"},
     )
@@ -308,9 +321,10 @@ def test_runner_escalation_reaches_the_review_queue_and_the_audit_tape():
     That reason must surface like a server-side escalation, not as a bare row."""
     repo = _Repo()
     svc = _svc(repo=repo)
-    attempt = _enqueue(svc)
+    attempt = _claimed(svc)
     done = svc.complete(
         attempt.id,
+        lease_token=_TOKEN,
         status=SubmissionStatus.ESCALATED,
         evidence={"reason": "Selector '#go' resolves to 0 elements", "fields": ["#go"]},
     )
@@ -324,8 +338,10 @@ def test_runner_escalation_reaches_the_review_queue_and_the_audit_tape():
 
 def test_runner_escalation_without_a_reason_still_explains_itself():
     svc = _svc()
-    attempt = _enqueue(svc)
-    done = svc.complete(attempt.id, status=SubmissionStatus.ESCALATED, evidence={"fields": "x"})
+    attempt = _claimed(svc)
+    done = svc.complete(
+        attempt.id, lease_token=_TOKEN, status=SubmissionStatus.ESCALATED, evidence={"fields": "x"}
+    )
     assert done.escalation_reason
     assert done.escalated_fields == []
 
@@ -334,9 +350,10 @@ async def test_resume_after_a_runner_escalation_does_not_teach_the_answer_bank()
     """A reply to a runner escalation is not an answer to a screening question."""
     repo, bank = _Repo(), _Bank()
     svc = _svc(repo, bank=bank)
-    attempt = _enqueue(svc)
+    attempt = _claimed(svc)
     svc.complete(
         attempt.id,
+        lease_token=_TOKEN,
         status=SubmissionStatus.ESCALATED,
         evidence={"reason": "Selector mismatch", "fields": ["button:nth-of-type(1)"]},
     )
@@ -350,6 +367,7 @@ async def test_resume_after_a_runner_escalation_does_not_teach_the_answer_bank()
 def _escalate_after_submit(svc, attempt):
     return svc.complete(
         attempt.id,
+        lease_token=_TOKEN,
         status=SubmissionStatus.ESCALATED,
         evidence={
             "reason": "Submit was clicked but the form did not leave the page",
@@ -363,7 +381,7 @@ def _escalate_after_submit(svc, attempt):
 async def test_resume_after_a_live_submit_click_is_refused_without_confirmation():
     repo = _Repo()
     svc = _svc(repo)
-    attempt = _enqueue(svc)
+    attempt = _claimed(svc)
     _escalate_after_submit(svc, attempt)
     with pytest.raises(ResubmitConfirmationRequired):
         await svc.resume(attempt.id, {})
@@ -374,7 +392,7 @@ async def test_resume_after_a_live_submit_click_is_refused_without_confirmation(
 async def test_resume_after_a_live_submit_click_requeues_when_confirmed():
     repo = _Repo()
     svc = _svc(repo)
-    attempt = _enqueue(svc)
+    attempt = _claimed(svc)
     _escalate_after_submit(svc, attempt)
     resumed = await svc.resume(attempt.id, {}, confirm_resubmit=True)
     assert resumed.status is SubmissionStatus.QUEUED
@@ -385,9 +403,10 @@ async def test_resume_after_a_live_submit_click_requeues_when_confirmed():
 
 async def test_resume_of_a_pre_submit_runner_escalation_needs_no_confirmation():
     svc = _svc()
-    attempt = _enqueue(svc)
+    attempt = _claimed(svc)
     svc.complete(
         attempt.id,
+        lease_token=_TOKEN,
         status=SubmissionStatus.ESCALATED,
         evidence={"reason": "Selector '#go' resolves to 0 elements", "fields": ["#go"]},
     )
@@ -402,6 +421,7 @@ def _leased(repo, svc):
             update={
                 "status": SubmissionStatus.IN_PROGRESS,
                 "lease_expires_at": datetime.now(timezone.utc) + timedelta(seconds=60),
+                "lease_token": _TOKEN,
             }
         )
     )
@@ -411,7 +431,7 @@ def test_submit_intent_stamps_the_checkpoint_and_records_it_on_the_tape():
     repo = _Repo()
     svc = _svc(repo)
     attempt = _leased(repo, svc)
-    stamped = svc.record_submit_intent(attempt.id, selector="#go")
+    stamped = svc.record_submit_intent(attempt.id, selector="#go", lease_token=_TOKEN)
     assert stamped.evidence[SUBMIT_INTENT_KEY]
     assert repo.events[-1].kind is SubmissionEventKind.SUBMIT
     assert repo.events[-1].payload == {
@@ -426,14 +446,14 @@ def test_submit_intent_is_refused_without_a_live_lease():
     svc = _svc(repo)
     queued = _enqueue(svc)
     with pytest.raises(AttemptNotLeased):
-        svc.record_submit_intent(queued.id, selector="#go")
+        svc.record_submit_intent(queued.id, selector="#go", lease_token=_TOKEN)
     assert SUBMIT_INTENT_KEY not in repo.get(queued.id).evidence
     assert repo.events == []
 
 
 def test_submit_intent_on_a_missing_attempt_raises_not_found():
     with pytest.raises(ValueError):
-        _svc().record_submit_intent(uuid.uuid4(), selector="#go")
+        _svc().record_submit_intent(uuid.uuid4(), selector="#go", lease_token=_TOKEN)
 
 
 async def test_escalation_after_the_checkpoint_keeps_the_resubmit_guard():
@@ -442,9 +462,12 @@ async def test_escalation_after_the_checkpoint_keeps_the_resubmit_guard():
     repo = _Repo()
     svc = _svc(repo)
     attempt = _leased(repo, svc)
-    svc.record_submit_intent(attempt.id, selector="#go")
+    svc.record_submit_intent(attempt.id, selector="#go", lease_token=_TOKEN)
     done = svc.complete(
-        attempt.id, status=SubmissionStatus.ESCALATED, evidence={"reason": "no evidence keys"}
+        attempt.id,
+        lease_token=_TOKEN,
+        status=SubmissionStatus.ESCALATED,
+        evidence={"reason": "no evidence keys"},
     )
     assert done.evidence[SUBMIT_CLICKED_KEY] is True
     assert done.evidence[SUBMIT_INTENT_KEY]
@@ -460,8 +483,10 @@ def test_successful_submit_after_the_checkpoint_is_not_flagged():
     repo = _Repo()
     svc = _svc(repo)
     attempt = _leased(repo, svc)
-    svc.record_submit_intent(attempt.id, selector="#go")
-    done = svc.complete(attempt.id, status=SubmissionStatus.SUBMITTED, evidence={})
+    svc.record_submit_intent(attempt.id, selector="#go", lease_token=_TOKEN)
+    done = svc.complete(
+        attempt.id, lease_token=_TOKEN, status=SubmissionStatus.SUBMITTED, evidence={}
+    )
     assert SUBMIT_CLICKED_KEY not in done.evidence
     assert done.evidence[SUBMIT_INTENT_KEY]
 
@@ -472,9 +497,10 @@ def test_successful_submit_after_the_checkpoint_is_not_flagged():
 async def test_runner_escalation_notifies_like_a_server_escalation():
     notifier = _Notifier()
     svc = _svc(notifier=notifier)
-    attempt = _enqueue(svc)
+    attempt = _claimed(svc)
     done = await svc.report_outcome(
         attempt.id,
+        lease_token=_TOKEN,
         status=SubmissionStatus.ESCALATED,
         evidence={"reason": "Selector '#go' resolves to 0 elements", "fields": ["#go"]},
     )
@@ -486,15 +512,19 @@ async def test_runner_escalation_notifies_like_a_server_escalation():
 async def test_runner_success_does_not_notify():
     notifier = _Notifier()
     svc = _svc(notifier=notifier)
-    attempt = _enqueue(svc)
-    await svc.report_outcome(attempt.id, status=SubmissionStatus.SUBMITTED, evidence={})
+    attempt = _claimed(svc)
+    await svc.report_outcome(
+        attempt.id, lease_token=_TOKEN, status=SubmissionStatus.SUBMITTED, evidence={}
+    )
     assert notifier.sent == []
 
 
 async def test_a_failed_notification_does_not_fail_the_runner_report():
     svc = _svc(notifier=_Notifier(boom=True))
-    attempt = _enqueue(svc)
-    done = await svc.report_outcome(attempt.id, status=SubmissionStatus.ESCALATED, evidence={})
+    attempt = _claimed(svc)
+    done = await svc.report_outcome(
+        attempt.id, lease_token=_TOKEN, status=SubmissionStatus.ESCALATED, evidence={}
+    )
     assert done.status is SubmissionStatus.ESCALATED
 
 
@@ -521,7 +551,7 @@ async def test_server_escalation_lists_questions_not_selectors():
         ("div:nth-of-type(2) > input:nth-of-type(1)", ""),
         ("#dup", "Desired salary"),
     )
-    await svc.observe(attempt.id, observation=observation, context=None)
+    await svc.observe(attempt.id, observation=observation, context=None, lease_token=_TOKEN)
 
     stored = repo.get(attempt.id)
     # Labelled selectors become their label (deduplicated); the unlabelled one
@@ -542,7 +572,10 @@ async def test_resume_of_a_server_escalation_teaches_the_bank_the_question():
     svc = _svc(repo, agent=agent, bank=bank)
     attempt = _claimed(svc)
     await svc.observe(
-        attempt.id, observation=_observation(("#salary", "Desired salary")), context=None
+        attempt.id,
+        observation=_observation(("#salary", "Desired salary")),
+        context=None,
+        lease_token=_TOKEN,
     )
     [question] = repo.get(attempt.id).escalated_fields
     await svc.resume(attempt.id, {question: "70000 EUR"})
@@ -579,7 +612,7 @@ async def test_resume_of_an_in_progress_attempt_keeps_its_checkpoint():
     repo = _Repo()
     svc = _svc(repo)
     attempt = _leased(repo, svc)
-    svc.record_submit_intent(attempt.id, selector="#go")
+    svc.record_submit_intent(attempt.id, selector="#go", lease_token=_TOKEN)
     with pytest.raises(AttemptNotEscalated):
         await svc.resume(attempt.id, {}, confirm_resubmit=True)
     stored = repo.get(attempt.id)
@@ -613,7 +646,7 @@ def test_heartbeat_extends_a_held_lease():
     repo = _Repo()
     svc = _svc(repo)
     attempt = _leased(repo, svc)
-    beat = svc.heartbeat(attempt.id)
+    beat = svc.heartbeat(attempt.id, lease_token=_TOKEN)
     assert beat.lease_expires_at > attempt.lease_expires_at
     assert beat.status is SubmissionStatus.IN_PROGRESS
 
@@ -627,12 +660,12 @@ def test_heartbeat_on_an_attempt_no_runner_holds_changes_nothing(status):
     svc = _svc(repo)
     attempt = repo.update(_leased(repo, svc).model_copy(update={"status": status}))
     with pytest.raises(AttemptNotLeased):
-        svc.heartbeat(attempt.id)
+        svc.heartbeat(attempt.id, lease_token=_TOKEN)
     assert repo.get(attempt.id) == attempt
 
 
 def test_heartbeat_on_a_missing_attempt_returns_none():
-    assert _svc().heartbeat(uuid.uuid4()) is None
+    assert _svc().heartbeat(uuid.uuid4(), lease_token=_TOKEN) is None
 
 
 # --- #275: escalations whose every field is unlabelled -----------------------
@@ -651,7 +684,7 @@ async def test_all_unlabelled_fields_keep_a_placeholder_question_quoting_the_rea
     observation = _observation(
         ("div > input:nth-of-type(1)", ""), ("div > input:nth-of-type(2)", "   ")
     )
-    await svc.observe(attempt.id, observation=observation, context=None)
+    await svc.observe(attempt.id, observation=observation, context=None, lease_token=_TOKEN)
 
     [question] = repo.get(attempt.id).escalated_fields
     assert question.startswith(UNLABELLED_FIELDS_QUESTION_PREFIX)
@@ -666,7 +699,7 @@ async def test_an_escalation_naming_no_fields_gets_no_placeholder():
     repo = _Repo()
     svc = _svc(repo, agent=_Agent(EscalateAction(reason="captcha", fields=[])))
     attempt = _claimed(svc)
-    await svc.observe(attempt.id, observation=_observation(), context=None)
+    await svc.observe(attempt.id, observation=_observation(), context=None, lease_token=_TOKEN)
     assert repo.get(attempt.id).escalated_fields == []
 
 
@@ -676,7 +709,7 @@ async def test_a_labelled_field_leaves_no_placeholder():
     svc = _svc(repo, agent=agent)
     attempt = _claimed(svc)
     observation = _observation(("#salary", "Desired salary"), ("div > input", ""))
-    await svc.observe(attempt.id, observation=observation, context=None)
+    await svc.observe(attempt.id, observation=observation, context=None, lease_token=_TOKEN)
     assert repo.get(attempt.id).escalated_fields == ["Desired salary"]
 
 
@@ -686,7 +719,7 @@ async def test_the_placeholder_answer_never_reaches_the_answer_bank():
     svc = _svc(repo, agent=agent, bank=bank)
     attempt = _claimed(svc)
     observation = _observation(("#a", ""), ("#b", ""), ("#c", "Start date"))
-    await svc.observe(attempt.id, observation=observation, context=None)
+    await svc.observe(attempt.id, observation=observation, context=None, lease_token=_TOKEN)
     [placeholder] = repo.get(attempt.id).escalated_fields
 
     resumed = await svc.resume(
@@ -710,7 +743,7 @@ async def test_observe_is_refused_unless_a_runner_holds_the_attempt(status):
     svc = _svc(repo, agent=agent, notifier=notifier)
     attempt = repo.update(_enqueue(svc).model_copy(update={"status": status}))
     with pytest.raises(AttemptNotLeased):
-        await svc.observe(attempt.id, observation=None, context=None)
+        await svc.observe(attempt.id, observation=None, context=None, lease_token=_TOKEN)
     # Nothing changed: no status flip, no tape entry, no email.
     assert repo.get(attempt.id) == attempt
     assert repo.events == []
@@ -738,7 +771,7 @@ async def test_an_escalation_does_not_overwrite_an_abandon_made_during_the_llm_c
     attempt = _claimed(svc)
     agent.attempt_id = attempt.id
     with pytest.raises(AttemptNotLeased):
-        await svc.observe(attempt.id, observation=None, context=None)
+        await svc.observe(attempt.id, observation=None, context=None, lease_token=_TOKEN)
     assert repo.get(attempt.id).status is SubmissionStatus.ABANDONED
     assert notifier.sent == []
 
@@ -751,7 +784,7 @@ async def test_a_non_escalate_action_is_withheld_once_the_attempt_is_abandoned()
     attempt = _claimed(svc)
     agent.attempt_id = attempt.id
     with pytest.raises(AttemptNotLeased):
-        await svc.observe(attempt.id, observation=None, context=None)
+        await svc.observe(attempt.id, observation=None, context=None, lease_token=_TOKEN)
     assert repo.get(attempt.id).status is SubmissionStatus.ABANDONED
     # The tape still says what the agent decided.
     assert repo.events[-1].kind is SubmissionEventKind.SUBMIT
@@ -761,7 +794,7 @@ async def test_observe_moves_a_claimed_attempt_to_in_progress():
     repo = _Repo()
     svc = _svc(repo, agent=_Agent(SubmitAction(selector="#go", dry_run=True)))
     attempt = _claimed(svc)
-    await svc.observe(attempt.id, observation=None, context=None)
+    await svc.observe(attempt.id, observation=None, context=None, lease_token=_TOKEN)
     assert repo.get(attempt.id).status is SubmissionStatus.IN_PROGRESS
 
 
@@ -835,3 +868,71 @@ async def test_resume_retries_once_when_harmless_evidence_changed_mid_resume():
     resumed = await svc.resume(attempt.id, {})
     assert resumed.status is SubmissionStatus.QUEUED
     assert resumed.evidence == {"reason": "new"}
+
+
+# --- #277: every runner call is fenced by the lease token ---------------------
+
+
+@pytest.mark.parametrize("token", ["someone-elses-lease", None, ""])
+async def test_runner_calls_under_another_lease_are_refused_and_change_nothing(token):
+    repo, notifier = _Repo(), _Notifier()
+    agent = _Agent(EscalateAction(reason="x", fields=[]))
+    svc = _svc(repo, agent=agent, notifier=notifier)
+    attempt = _leased(repo, svc)
+
+    with pytest.raises(AttemptNotLeased):
+        svc.heartbeat(attempt.id, lease_token=token)
+    with pytest.raises(AttemptNotLeased):
+        svc.record_submit_intent(attempt.id, selector="#go", lease_token=token)
+    with pytest.raises(AttemptNotLeased):
+        await svc.observe(attempt.id, observation=None, context=None, lease_token=token)
+    with pytest.raises(AttemptNotLeased):
+        await svc.report_outcome(
+            attempt.id, status=SubmissionStatus.SUBMITTED, evidence={}, lease_token=token
+        )
+
+    assert repo.get(attempt.id) == attempt
+    assert repo.events == []
+    assert notifier.sent == []
+
+
+def test_a_stale_runner_escalation_is_not_put_on_the_tape():
+    repo = _Repo()
+    svc = _svc(repo)
+    attempt = _leased(repo, svc)
+    with pytest.raises(AttemptNotLeased):
+        svc.complete(
+            attempt.id,
+            status=SubmissionStatus.ESCALATED,
+            evidence={"reason": "mismatch"},
+            lease_token="stale",
+        )
+    assert repo.events == []
+
+
+def test_a_completed_attempt_drops_its_lease_token():
+    repo = _Repo()
+    svc = _svc(repo)
+    attempt = _leased(repo, svc)
+    done = svc.complete(attempt.id, status=SubmissionStatus.SUBMITTED, lease_token=_TOKEN)
+    assert done.lease_token is None
+    # The finished runner cannot report again.
+    with pytest.raises(AttemptNotLeased):
+        svc.complete(attempt.id, status=SubmissionStatus.FAILED, lease_token=_TOKEN)
+
+
+async def test_an_observe_escalation_ends_the_lease():
+    repo = _Repo()
+    svc = _svc(repo, agent=_Agent(EscalateAction(reason="captcha", fields=[])))
+    attempt = _claimed(svc)
+    await svc.observe(attempt.id, observation=None, context=None, lease_token=_TOKEN)
+    assert repo.get(attempt.id).lease_token is None
+
+
+async def test_resume_clears_the_lease_token():
+    repo = _Repo()
+    svc = _svc(repo)
+    attempt = _escalated(repo, svc)
+    repo.update(repo.get(attempt.id).model_copy(update={"lease_token": "old"}))
+    resumed = await svc.resume(attempt.id, {})
+    assert resumed.lease_token is None

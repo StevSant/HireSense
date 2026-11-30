@@ -5,14 +5,16 @@ import logging
 import uuid
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, Header, HTTPException, Query
 
 from hiresense.identity.api.dependencies import require_admin, require_auth
 from hiresense.submission.api.dependencies import get_submission_provider
+from hiresense.submission.api.lease_token_header import LEASE_TOKEN_HEADER
 from hiresense.submission.api.provider import SubmissionProvider
 from hiresense.submission.api.schemas import (
     CompleteRequest,
     EnqueueRequest,
+    LeasedAttempt,
     LeaseRequest,
     ObserveRequest,
     ResumeRequest,
@@ -32,18 +34,29 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/submission", tags=["submission"], dependencies=[Depends(require_auth)])
 
+# The fencing token of the caller's lease (#277). Optional at the HTTP layer so
+# a call without one is refused as "not your lease" (409, which the runner
+# treats as stop) rather than rejected as malformed (422).
+LeaseToken = Annotated[str | None, Header(alias=LEASE_TOKEN_HEADER)]
 
-@router.post("/lease", response_model=list[SubmissionAttempt])
+
+@router.post("/lease", response_model=list[LeasedAttempt])
 async def lease(
     body: LeaseRequest,
     provider: Annotated[SubmissionProvider, Depends(get_submission_provider)],
-) -> list[SubmissionAttempt]:
+) -> list[LeasedAttempt]:
     """Claim queued attempts for one runner. Expired leases are swept first so
     a crashed runner's work is picked up rather than stranded -- except one
-    that died after its submit checkpoint, which is escalated instead."""
+    that died after its submit checkpoint, which is escalated instead.
+
+    Each attempt comes with a fresh `lease_token`. Every later runner call for
+    it (heartbeat, observe, submit-intent, complete) must send that token in
+    the `X-Lease-Token` header, and is refused with 409 once the lease is no
+    longer the caller's."""
     service = provider.get_service()
     await service.sweep_expired()
-    return await asyncio.to_thread(service.lease, body.runner_id, body.capacity)
+    leased = await asyncio.to_thread(service.lease, body.runner_id, body.capacity)
+    return [LeasedAttempt.model_validate(attempt, from_attributes=True) for attempt in leased]
 
 
 @router.get("/attempts", response_model=list[SubmissionAttempt])
@@ -82,14 +95,16 @@ async def observe(
     attempt_id: uuid.UUID,
     body: ObserveRequest,
     provider: Annotated[SubmissionProvider, Depends(get_submission_provider)],
+    lease_token: LeaseToken = None,
 ) -> Any:
     """Runner posts what it sees; the server decides the next action.
 
     The decision lives here, not in the runner, so the LLM key, the candidate's
     profile, and the grounding rule never leave the backend.
 
-    409 means no runner holds the attempt any more (resumed, abandoned,
-    escalated or swept): nothing was changed and the runner must stop.
+    409 means the caller no longer holds the attempt (resumed, abandoned,
+    escalated, swept, or re-leased to another runner): nothing was changed and
+    the runner must stop.
     """
     repo = provider.get_repo()
     attempt = repo.get(attempt_id)
@@ -99,7 +114,9 @@ async def observe(
     builder = provider.get_context_builder()
     context = await builder.build(attempt) if builder is not None else AgentContext()
     try:
-        action = await provider.get_service().observe(attempt_id, body.observation, context)
+        action = await provider.get_service().observe(
+            attempt_id, body.observation, context, lease_token=lease_token
+        )
     except AttemptNotLeased as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except ValueError as exc:
@@ -111,12 +128,13 @@ async def observe(
 def heartbeat(
     attempt_id: uuid.UUID,
     provider: Annotated[SubmissionProvider, Depends(get_submission_provider)],
+    lease_token: LeaseToken = None,
 ) -> SubmissionAttempt:
-    """Extend the runner's lease. 409 means the attempt is no longer claimed or
-    in progress (resumed, abandoned, escalated or swept): nothing was changed
-    and the runner must stop working on it."""
+    """Extend the runner's lease. 409 means the caller no longer holds the
+    attempt (resumed, abandoned, escalated, swept, or re-leased to another
+    runner): nothing was changed and the runner must stop working on it."""
     try:
-        attempt = provider.get_service().heartbeat(attempt_id)
+        attempt = provider.get_service().heartbeat(attempt_id, lease_token=lease_token)
     except AttemptNotLeased as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     if attempt is None:
@@ -129,6 +147,7 @@ def submit_intent(
     attempt_id: uuid.UUID,
     body: SubmitIntentRequest,
     provider: Annotated[SubmissionProvider, Depends(get_submission_provider)],
+    lease_token: LeaseToken = None,
 ) -> SubmissionAttempt:
     """The runner is about to click a LIVE submit control.
 
@@ -137,7 +156,9 @@ def submit_intent(
     attempt is no longer under this runner's lease and must not be submitted.
     """
     try:
-        return provider.get_service().record_submit_intent(attempt_id, selector=body.selector)
+        return provider.get_service().record_submit_intent(
+            attempt_id, selector=body.selector, lease_token=lease_token
+        )
     except AttemptNotLeased as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except ValueError as exc:
@@ -149,11 +170,17 @@ async def complete(
     attempt_id: uuid.UUID,
     body: CompleteRequest,
     provider: Annotated[SubmissionProvider, Depends(get_submission_provider)],
+    lease_token: LeaseToken = None,
 ) -> SubmissionAttempt:
+    """The runner's outcome for an attempt it holds. 409 means it no longer
+    holds it (abandoned, resumed, swept, or re-leased to another runner): the
+    outcome was dropped and logged, and nothing changed."""
     try:
         return await provider.get_service().report_outcome(
-            attempt_id, status=body.status, evidence=body.evidence
+            attempt_id, status=body.status, evidence=body.evidence, lease_token=lease_token
         )
+    except AttemptNotLeased as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 

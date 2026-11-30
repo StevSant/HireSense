@@ -15,6 +15,7 @@ from hiresense.submission.domain import (
 )
 
 _NOW = datetime(2026, 11, 30, 12, 0, tzinfo=timezone.utc)
+_TOKEN = "lease-1"
 
 
 class _Repo:
@@ -27,6 +28,15 @@ class _Repo:
         return self.rows.get(attempt_id)
 
     def update(self, attempt):
+        self.rows[attempt.id] = attempt
+        return attempt
+
+    def update_if_status(self, attempt, *, allowed, expected_evidence=None, lease_token=None):
+        current = self.rows.get(attempt.id)
+        if current is None or current.status not in allowed:
+            return None
+        if lease_token is not None and current.lease_token != lease_token:
+            return None
         self.rows[attempt.id] = attempt
         return attempt
 
@@ -59,6 +69,7 @@ def _seed(repo):
         channel="ats_form",
         target_url="https://x.test/apply",
         status=SubmissionStatus.IN_PROGRESS,
+        lease_token=_TOKEN,
     )
     repo.rows[attempt.id] = attempt
     return attempt
@@ -67,28 +78,34 @@ def _seed(repo):
 def test_default_retention_prunes_nothing():
     repo = _Repo()
     attempt = _seed(repo)
-    _svc(repo).complete(attempt.id, status=SubmissionStatus.SUBMITTED)
+    _svc(repo).complete(attempt.id, status=SubmissionStatus.SUBMITTED, lease_token=_TOKEN)
     assert repo.prune_calls == []
 
 
 def test_explicit_zero_retention_prunes_nothing():
     repo = _Repo()
     attempt = _seed(repo)
-    _svc(repo, retention_days=0).complete(attempt.id, status=SubmissionStatus.SUBMITTED)
+    _svc(repo, retention_days=0).complete(
+        attempt.id, status=SubmissionStatus.SUBMITTED, lease_token=_TOKEN
+    )
     assert repo.prune_calls == []
 
 
 def test_positive_retention_prunes_only_mechanical_kinds_past_the_cutoff():
     repo = _Repo()
     attempt = _seed(repo)
-    _svc(repo, retention_days=30).complete(attempt.id, status=SubmissionStatus.SUBMITTED)
+    _svc(repo, retention_days=30).complete(
+        attempt.id, status=SubmissionStatus.SUBMITTED, lease_token=_TOKEN
+    )
     assert repo.prune_calls == [(_NOW - timedelta(days=30), MECHANICAL_EVENT_KINDS)]
 
 
 def test_a_failed_prune_does_not_fail_the_completion():
     repo = _Repo(boom=True)
     attempt = _seed(repo)
-    done = _svc(repo, retention_days=30).complete(attempt.id, status=SubmissionStatus.SUBMITTED)
+    done = _svc(repo, retention_days=30).complete(
+        attempt.id, status=SubmissionStatus.SUBMITTED, lease_token=_TOKEN
+    )
     assert done.status is SubmissionStatus.SUBMITTED
 
 

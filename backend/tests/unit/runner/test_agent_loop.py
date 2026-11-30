@@ -1,7 +1,13 @@
 import httpx
 import pytest
 
-from hiresense.runner import AgentLoop, LeaseLostError, SubmissionClient, serialize_dom
+from hiresense.runner import (
+    LEASE_TOKEN_HEADER,
+    AgentLoop,
+    LeaseLostError,
+    SubmissionClient,
+    serialize_dom,
+)
 
 # Every selector the scripted actions below target, so the pre-action target
 # check finds each one exactly once with a matching label and type.
@@ -266,3 +272,63 @@ async def test_client_observe_still_raises_on_a_server_error():
     with pytest.raises(httpx.HTTPStatusError):
         await client.observe("a1", {})
     await client.aclose()
+
+
+# --- #277: fencing ------------------------------------------------------------
+
+
+class _IntentRefusedClient(_Client):
+    async def submit_intent(self, attempt_id, selector):
+        raise LeaseLostError(attempt_id, 409)
+
+
+async def test_a_refused_submit_intent_stops_the_run_without_clicking_or_reporting():
+    driver = _Driver()
+    client = _IntentRefusedClient([{"kind": "submit", "selector": "#go", "dry_run": False}])
+    await AgentLoop(client, driver, max_steps=5, submit_settle_ms=0).run(_attempt())
+    assert ("click", "#go") not in driver.calls
+    assert client.completed is None
+
+
+class _CompleteRefusedClient(_Client):
+    async def complete(self, attempt_id, status, evidence):
+        raise LeaseLostError(attempt_id, 409)
+
+
+async def test_a_refused_complete_ends_the_run_quietly():
+    """The server dropped the outcome: the run stops instead of crashing."""
+    driver = _Driver()
+    client = _CompleteRefusedClient([{"kind": "submit", "selector": "#go", "dry_run": True}])
+    await AgentLoop(client, driver, max_steps=5, submit_settle_ms=0).run(_attempt())
+
+
+@pytest.mark.parametrize("status_code", [404, 409])
+async def test_client_submit_intent_and_complete_raise_when_the_lease_is_gone(status_code):
+    client = _http_client(status_code)
+    with pytest.raises(LeaseLostError):
+        await client.submit_intent("a1", "#go")
+    with pytest.raises(LeaseLostError):
+        await client.complete("a1", "submitted", {})
+    await client.aclose()
+
+
+async def test_client_sends_the_token_of_its_own_lease_on_every_call():
+    seen = []
+
+    def handler(request):
+        if request.url.path == "/submission/lease":
+            return httpx.Response(200, json=[{"id": "a1", "lease_token": "tok-1"}])
+        seen.append((request.url.path, request.headers.get(LEASE_TOKEN_HEADER)))
+        return httpx.Response(200, json={"kind": "done"})
+
+    client = SubmissionClient("http://t", token="")
+    client._http = httpx.AsyncClient(base_url="http://t", transport=httpx.MockTransport(handler))
+    await client.lease("r", capacity=1)
+    await client.observe("a1", {})
+    await client.heartbeat("a1")
+    await client.submit_intent("a1", "#go")
+    await client.complete("a1", "submitted", {})
+    # Another attempt this client never leased: no token to send.
+    await client.heartbeat("other")
+    await client.aclose()
+    assert [token for _, token in seen] == ["tok-1"] * 4 + [None]

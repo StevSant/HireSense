@@ -27,6 +27,12 @@ class SubmissionAttempt(BaseModel):
     runner_id: str | None = None
     claimed_at: datetime | None = None
     lease_expires_at: datetime | None = None
+    # Fencing token for the current lease (#277): a fresh value per lease,
+    # cleared whenever the lease ends. Every runner call after the lease must
+    # present it, so a stalled runner whose lease was swept and handed to
+    # another cannot act on the attempt again. Excluded from every API
+    # response except the lease itself (`LeasedAttempt`).
+    lease_token: str | None = Field(default=None, exclude=True)
     evidence: dict[str, Any] = Field(default_factory=dict)
     started_at: datetime | None = None
     finished_at: datetime | None = None

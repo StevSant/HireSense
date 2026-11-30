@@ -184,9 +184,12 @@ def test_escalation_fields_round_trip(repo):
 
 def _leased_with_checkpoint(repo, now):
     created = repo.create(_attempt())
-    repo.lease("runner-a", capacity=1, lease_seconds=60, now=now)
+    [leased] = repo.lease("runner-a", capacity=1, lease_seconds=60, now=now)
     stamped = repo.record_submit_intent(
-        created.id, now=now, lease_expires_at=now + timedelta(seconds=60)
+        created.id,
+        lease_token=leased.lease_token,
+        now=now,
+        lease_expires_at=now + timedelta(seconds=60),
     )
     assert stamped is not None
     return created
@@ -196,14 +199,29 @@ def test_submit_intent_is_stamped_only_under_a_live_lease(repo):
     now = datetime.now(timezone.utc)
     queued = repo.create(_attempt())
     # Not leased: refused.
-    assert repo.record_submit_intent(queued.id, now=now, lease_expires_at=now) is None
-    repo.lease("runner-a", capacity=1, lease_seconds=60, now=now)
+    assert (
+        repo.record_submit_intent(queued.id, lease_token="t", now=now, lease_expires_at=now) is None
+    )
+    [leased] = repo.lease("runner-a", capacity=1, lease_seconds=60, now=now)
+    token = leased.lease_token
     # Lease already expired: refused, so the checkpoint cannot race a sweep.
     late = now + timedelta(seconds=120)
-    assert repo.record_submit_intent(queued.id, now=late, lease_expires_at=late) is None
+    assert (
+        repo.record_submit_intent(queued.id, lease_token=token, now=late, lease_expires_at=late)
+        is None
+    )
+    # Someone else's lease, or no lease token at all: refused (#277).
+    for wrong in ("not-the-token", None, ""):
+        assert (
+            repo.record_submit_intent(
+                queued.id, lease_token=wrong, now=now, lease_expires_at=now + timedelta(seconds=300)
+            )
+            is None
+        )
+    assert SUBMIT_INTENT_KEY not in repo.get(queued.id).evidence
 
     stamped = repo.record_submit_intent(
-        queued.id, now=now, lease_expires_at=now + timedelta(seconds=300)
+        queued.id, lease_token=token, now=now, lease_expires_at=now + timedelta(seconds=300)
     )
     assert stamped is not None
     assert stamped.evidence[SUBMIT_INTENT_KEY] == now.isoformat()
@@ -253,18 +271,26 @@ def test_renew_lease_only_touches_a_held_lease(repo):
     created = repo.create(_attempt())
     now = datetime.now(timezone.utc)
     later = now + timedelta(seconds=600)
-    assert repo.renew_lease(created.id, lease_expires_at=later) is None  # queued
+    assert repo.renew_lease(created.id, lease_token="t", lease_expires_at=later) is None  # queued
 
-    repo.lease("runner-a", capacity=1, lease_seconds=60, now=now)
-    renewed = repo.renew_lease(created.id, lease_expires_at=later)
+    [leased] = repo.lease("runner-a", capacity=1, lease_seconds=60, now=now)
+    token = leased.lease_token
+    # Not the caller's lease (#277): refused, nothing written.
+    assert repo.renew_lease(created.id, lease_token="other", lease_expires_at=later) is None
+    assert repo.renew_lease(created.id, lease_token=None, lease_expires_at=later) is None
+    assert repo.get(created.id) == leased
+    renewed = repo.renew_lease(created.id, lease_token=token, lease_expires_at=later)
     assert renewed.lease_expires_at.replace(tzinfo=timezone.utc) == later
     assert renewed.status is SubmissionStatus.CLAIMED
     assert renewed.runner_id == "runner-a"
 
     escalated = repo.update(renewed.model_copy(update={"status": SubmissionStatus.ESCALATED}))
-    assert repo.renew_lease(created.id, lease_expires_at=later + timedelta(hours=1)) is None
+    assert (
+        repo.renew_lease(created.id, lease_token=token, lease_expires_at=later + timedelta(hours=1))
+        is None
+    )
     assert repo.get(created.id) == escalated
-    assert repo.renew_lease(uuid.uuid4(), lease_expires_at=later) is None
+    assert repo.renew_lease(uuid.uuid4(), lease_token=token, lease_expires_at=later) is None
 
 
 def test_update_if_status_writes_only_from_an_allowed_status(repo):
@@ -299,3 +325,49 @@ def test_update_if_status_can_also_require_unchanged_evidence(repo):
     written = repo.update_if_status(requeue, allowed=escalated, expected_evidence={"a": 1})
     assert written.status is SubmissionStatus.QUEUED
     assert written.evidence == {}
+
+
+# --- #277: per-lease fencing tokens ------------------------------------------
+
+
+def test_every_lease_gets_a_fresh_token_even_for_the_same_runner_id(repo):
+    """Two overlapping runs on one machine share a runner id, not a lease."""
+    now = datetime.now(timezone.utc)
+    created = repo.create(_attempt())
+    [first] = repo.lease("host-runner", capacity=1, lease_seconds=60, now=now)
+    assert first.lease_token
+
+    later = now + timedelta(seconds=120)
+    assert repo.expire_leases(later, max_attempts=5) == 1
+    assert repo.get(created.id).lease_token is None
+    [second] = repo.lease("host-runner", capacity=1, lease_seconds=60, now=later)
+    assert second.lease_token
+    assert second.lease_token != first.lease_token
+    # The first lease's token no longer proves anything.
+    assert (
+        repo.renew_lease(
+            created.id, lease_token=first.lease_token, lease_expires_at=later + timedelta(hours=1)
+        )
+        is None
+    )
+
+
+def test_escalating_an_expired_checkpoint_clears_the_token(repo):
+    now = datetime.now(timezone.utc)
+    created = _leased_with_checkpoint(repo, now)
+    repo.escalate_expired_submits(now + timedelta(seconds=120), reason="r")
+    assert repo.get(created.id).lease_token is None
+
+
+def test_update_if_status_can_also_require_the_lease_token(repo):
+    created = repo.create(_attempt())
+    [leased] = repo.lease("runner-a", capacity=1, lease_seconds=60, now=datetime.now(timezone.utc))
+    allowed = frozenset({SubmissionStatus.CLAIMED, SubmissionStatus.IN_PROGRESS})
+    done = leased.model_copy(update={"status": SubmissionStatus.SUBMITTED, "lease_token": None})
+
+    assert repo.update_if_status(done, allowed=allowed, lease_token="stale") is None
+    assert repo.get(created.id).status is SubmissionStatus.CLAIMED
+
+    written = repo.update_if_status(done, allowed=allowed, lease_token=leased.lease_token)
+    assert written.status is SubmissionStatus.SUBMITTED
+    assert written.lease_token is None

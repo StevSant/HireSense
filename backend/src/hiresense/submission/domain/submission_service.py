@@ -238,13 +238,34 @@ class SubmissionService:
                     update={
                         "status": SubmissionStatus.ESCALATED,
                         "escalation_reason": action.reason,
-                        "escalated_fields": list(action.fields),
+                        "escalated_fields": self._questions(action.fields, observation),
                         "finished_at": self._clock(),
                     }
                 ),
             )
             await self._notify_escalations([escalated])
         return action
+
+    @staticmethod
+    def _questions(fields: list[str], observation: PageObservation | None) -> list[str]:
+        """The questions a human must answer, never the selectors behind them.
+
+        The form agent names the fields it could not answer by selector. The
+        review queue shows `escalated_fields` as questions and `resume` writes
+        the human's replies to the screening-answer bank keyed by them, so a
+        selector here would land in the bank as a "question" no form ever asks.
+        Each observed selector is replaced by that field's label; one with no
+        label has no question to key an answer on and is dropped (the reason
+        and the audit tape still name it). Entries that are not observed
+        selectors are already questions and are kept.
+        """
+        labels = {f.selector: f.label for f in observation.fields} if observation else {}
+        questions: list[str] = []
+        for field in fields:
+            question = " ".join(labels.get(field, field).split())
+            if question and question not in questions:
+                questions.append(question)
+        return questions
 
     def _record(self, attempt_id: uuid.UUID, action: AgentAction) -> None:
         kind, payload = self._describe(action)
@@ -349,6 +370,27 @@ class SubmissionService:
             update["escalated_fields"] = []
         completed = self._repo.update(attempt.model_copy(update=update))
         self._prune_mechanical_events()
+        return completed
+
+    async def report_outcome(
+        self,
+        attempt_id: uuid.UUID,
+        *,
+        status: SubmissionStatus,
+        evidence: dict[str, Any] | None = None,
+    ) -> SubmissionAttempt:
+        """The runner's `/complete`: `complete`, then notify on an escalation.
+
+        `complete` stays synchronous for its callers; the notifier is async, so
+        the runner-facing entry point is this one. A runner escalation (target
+        mismatch, unconfirmed submit) needs a human exactly like one the form
+        agent raises, so it pings the candidate the same way.
+        """
+        completed = await asyncio.to_thread(
+            self.complete, attempt_id, status=status, evidence=evidence
+        )
+        if completed.status is SubmissionStatus.ESCALATED:
+            await self._notify_escalations([completed])
         return completed
 
     def _prune_mechanical_events(self) -> int:

@@ -130,13 +130,13 @@ def submit_intent(
 
 
 @router.post("/attempts/{attempt_id}/complete", response_model=SubmissionAttempt)
-def complete(
+async def complete(
     attempt_id: uuid.UUID,
     body: CompleteRequest,
     provider: Annotated[SubmissionProvider, Depends(get_submission_provider)],
 ) -> SubmissionAttempt:
     try:
-        return provider.get_service().complete(
+        return await provider.get_service().report_outcome(
             attempt_id, status=body.status, evidence=body.evidence
         )
     except ValueError as exc:

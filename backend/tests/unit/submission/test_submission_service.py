@@ -11,6 +11,8 @@ from hiresense.submission.domain import (
     EscalateAction,
     FieldAnswer,
     FillFieldsAction,
+    FormField,
+    PageObservation,
     ResubmitConfirmationRequired,
     SubmissionEventKind,
     SubmissionService,
@@ -101,7 +103,7 @@ class _Bank:
         self.remembered.extend(answers)
 
 
-def _svc(repo=None, agent=None, bank=None, daily_cap=10):
+def _svc(repo=None, agent=None, bank=None, daily_cap=10, notifier=None):
     return SubmissionService(
         repo or _Repo(),
         agent or _Agent(),
@@ -109,7 +111,20 @@ def _svc(repo=None, agent=None, bank=None, daily_cap=10):
         daily_cap=daily_cap,
         lease_seconds=300,
         max_attempts=2,
+        notifier=notifier,
     )
+
+
+class _Notifier:
+    def __init__(self, boom=False):
+        self.sent = []
+        self.boom = boom
+
+    async def notify_submission_escalations(self, attempts):
+        if self.boom:
+            raise RuntimeError("smtp down")
+        self.sent.append(list(attempts))
+        return True
 
 
 def _enqueue(svc, application_id=None):
@@ -422,3 +437,86 @@ def test_successful_submit_after_the_checkpoint_is_not_flagged():
     done = svc.complete(attempt.id, status=SubmissionStatus.SUBMITTED, evidence={})
     assert SUBMIT_CLICKED_KEY not in done.evidence
     assert done.evidence[SUBMIT_INTENT_KEY]
+
+
+# --- #270: escalation hygiene ----------------------------------------------
+
+
+async def test_runner_escalation_notifies_like_a_server_escalation():
+    notifier = _Notifier()
+    svc = _svc(notifier=notifier)
+    attempt = _enqueue(svc)
+    done = await svc.report_outcome(
+        attempt.id,
+        status=SubmissionStatus.ESCALATED,
+        evidence={"reason": "Selector '#go' resolves to 0 elements", "fields": ["#go"]},
+    )
+    assert done.status is SubmissionStatus.ESCALATED
+    assert [[a.id for a in batch] for batch in notifier.sent] == [[attempt.id]]
+    assert notifier.sent[0][0].escalation_reason == "Selector '#go' resolves to 0 elements"
+
+
+async def test_runner_success_does_not_notify():
+    notifier = _Notifier()
+    svc = _svc(notifier=notifier)
+    attempt = _enqueue(svc)
+    await svc.report_outcome(attempt.id, status=SubmissionStatus.SUBMITTED, evidence={})
+    assert notifier.sent == []
+
+
+async def test_a_failed_notification_does_not_fail_the_runner_report():
+    svc = _svc(notifier=_Notifier(boom=True))
+    attempt = _enqueue(svc)
+    done = await svc.report_outcome(attempt.id, status=SubmissionStatus.ESCALATED, evidence={})
+    assert done.status is SubmissionStatus.ESCALATED
+
+
+def _observation(*fields):
+    return PageObservation(
+        url="https://x.test/apply",
+        fields=[FormField(selector=s, label=label, field_type="text") for s, label in fields],
+    )
+
+
+async def test_server_escalation_lists_questions_not_selectors():
+    """#270: escalated_fields feed the answer bank, so they must be questions."""
+    repo = _Repo()
+    agent = _Agent(
+        EscalateAction(
+            reason="Needs a human answer",
+            fields=["#salary", "div:nth-of-type(2) > input:nth-of-type(1)", "#dup", "Visa?"],
+        )
+    )
+    svc = _svc(repo, agent=agent)
+    attempt = _enqueue(svc)
+    observation = _observation(
+        ("#salary", "  Desired   salary "),
+        ("div:nth-of-type(2) > input:nth-of-type(1)", ""),
+        ("#dup", "Desired salary"),
+    )
+    await svc.observe(attempt.id, observation=observation, context=None)
+
+    stored = repo.get(attempt.id)
+    # Labelled selectors become their label (deduplicated); the unlabelled one
+    # has no question to answer and is dropped; a plain question is kept.
+    assert stored.escalated_fields == ["Desired salary", "Visa?"]
+    # The audit tape still records exactly what the agent named.
+    assert repo.events[-1].payload["fields"] == [
+        "#salary",
+        "div:nth-of-type(2) > input:nth-of-type(1)",
+        "#dup",
+        "Visa?",
+    ]
+
+
+async def test_resume_of_a_server_escalation_teaches_the_bank_the_question():
+    repo, bank = _Repo(), _Bank()
+    agent = _Agent(EscalateAction(reason="Needs a human answer", fields=["#salary"]))
+    svc = _svc(repo, agent=agent, bank=bank)
+    attempt = _enqueue(svc)
+    await svc.observe(
+        attempt.id, observation=_observation(("#salary", "Desired salary")), context=None
+    )
+    [question] = repo.get(attempt.id).escalated_fields
+    await svc.resume(attempt.id, {question: "70000 EUR"})
+    assert bank.remembered == [("Desired salary", "70000 EUR")]

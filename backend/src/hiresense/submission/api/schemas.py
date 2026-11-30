@@ -23,8 +23,10 @@ class CompleteRequest(BaseModel):
 
 
 class SubmitIntentRequest(BaseModel):
-    # The submit control the runner is about to click, for the audit tape.
-    selector: str = Field(min_length=1, max_length=2000)
+    # The submit control the runner is about to click, for the audit tape. Not
+    # length-capped: observed selectors are not either, and a positional CSS
+    # path can be long; a 422 here would block a legitimate submit.
+    selector: str = Field(min_length=1)
 
 
 class ResumeRequest(BaseModel):

@@ -71,6 +71,9 @@ class _Driver:
             return {"count": len(matches), "label": None, "field_type": None}
         return {"count": 1, "label": matches[0]["label"], "field_type": matches[0]["field_type"]}
 
+    async def control_detached(self, selector):
+        return True
+
     async def close(self):
         pass
 

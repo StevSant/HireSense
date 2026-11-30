@@ -48,4 +48,14 @@ class BrowserDriver(Protocol):
         """
         ...
 
+    async def control_detached(self, selector: str) -> bool:
+        """True once `selector` matches nothing, within the confirm window.
+
+        Called after a live submit click. The control leaving the DOM --
+        navigation to a confirmation page, or the form being replaced -- is the
+        evidence the submission landed. False (or an error) means it could not
+        be confirmed, and the loop escalates.
+        """
+        ...
+
     async def close(self) -> None: ...

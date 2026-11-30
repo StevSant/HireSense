@@ -203,14 +203,57 @@ class AgentLoop:
         the wrong button escalates in dry-run too, before anyone arms it.
         """
         dry_run = bool(action.get("dry_run", True))
-        await self._verify_target(action["selector"], observed)
+        selector = action["selector"]
+        await self._verify_target(selector, observed)
+        doubt = None
         if not dry_run:
-            await self._driver.click(action["selector"])
+            await self._driver.click(selector)
+            doubt = await self._post_submit_doubt(selector)
 
         evidence = {
             "dry_run": dry_run,
             "final_url": await self._driver.url(),
             "confirmation_text": (await self._driver.text())[:EVIDENCE_TEXT_CHARS],
-            "submit_selector": action.get("selector"),
+            "submit_selector": selector,
         }
+        if doubt is not None:
+            logger.warning("runner: attempt %s escalated after submit: %s", attempt_id, doubt)
+            evidence.update({"reason": doubt, "fields": [selector]})
+            await self._client.complete(attempt_id, "escalated", evidence)
+            return
         await self._client.complete(attempt_id, "submitted", evidence)
+
+    async def _post_submit_doubt(self, selector: str) -> str | None:
+        """Why the click may not have submitted, or None when it clearly did.
+
+        Reporting every click as "submitted" hid two real outcomes: a form that
+        stayed put (validation errors, an invisible captcha rejecting the token)
+        and a challenge that only appears once submit is pressed. Both now go
+        to a human instead. The submit control leaving the page -- navigation
+        to a confirmation page, or an SPA swapping the form for a thank-you --
+        is the signal that it landed; anything short of that is doubt.
+
+        The reason tells the reviewer to check the employer's site before
+        resuming, because the application may in fact have gone through and
+        resuming runs the form again.
+        """
+        try:
+            left_form = bool(await self._driver.control_detached(selector))
+        except Exception:  # noqa: BLE001 - unverified means escalate, not report success
+            logger.exception("runner: could not confirm the submit landed")
+            left_form = False
+        if await self._challenge_present():
+            return (
+                "A captcha or identity challenge appeared (or could not be ruled out) "
+                "after submit was clicked. "
+                "Check the employer's site before resuming - the application may "
+                "not have been sent, and resuming fills the form again."
+            )
+        if not left_form:
+            return (
+                "Submit was clicked but the form did not leave the page, so the "
+                "submission could not be confirmed (validation errors or a rejected "
+                "captcha are likely). Check the employer's site before resuming - "
+                "resuming fills the form again."
+            )
+        return None

@@ -37,6 +37,10 @@ class SubmissionSettings(BaseSettings):
     # render before judging it. A widget still unrendered after this escalates
     # the attempt (fail closed). Must be > 0: Playwright treats 0 as "forever".
     apply_agent_challenge_settle_ms: int = Field(default=5000, ge=100, le=60000)
+    # How long, after a live submit click, the runner waits for the submit
+    # control to leave the page (navigation or the form being replaced). Still
+    # there after this -> the attempt escalates instead of reporting success.
+    apply_agent_submit_confirm_ms: int = Field(default=15000, ge=100, le=120000)
     # Dry run: fill everything, capture evidence, but DO NOT click submit.
     # Ships ON. Turn off only after reviewing the audit tape of a few real runs.
     apply_agent_dry_run: bool = True

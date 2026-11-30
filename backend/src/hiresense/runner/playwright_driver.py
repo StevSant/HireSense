@@ -34,9 +34,10 @@ class PlaywrightDriver:
     Install it with `uv sync --extra agent && uv run playwright install chromium`.
     """
 
-    def __init__(self, cdp_url: str, *, challenge_settle_ms: int) -> None:
+    def __init__(self, cdp_url: str, *, challenge_settle_ms: int, submit_confirm_ms: int) -> None:
         self._cdp_url = cdp_url
         self._challenge_settle_ms = challenge_settle_ms
+        self._submit_confirm_ms = submit_confirm_ms
         self._playwright: Any = None
         self._browser: Any = None
         self._page: Any = None
@@ -149,6 +150,21 @@ class PlaywrightDriver:
             )
         except Exception as exc:  # noqa: BLE001 - re-raised as a typed probe failure
             raise ChallengeProbeError("could not determine whether a challenge is present") from exc
+
+    async def control_detached(self, selector: str) -> bool:
+        """Wait up to the confirm window for `selector` to match nothing.
+
+        A timeout or any other failure answers False: "could not confirm" must
+        reach the loop as doubt, never as a landed submission.
+        """
+        try:
+            await self._page.locator(selector).first.wait_for(
+                state="detached", timeout=self._submit_confirm_ms
+            )
+        except Exception:  # noqa: BLE001 - unconfirmed is reported as not landed
+            logger.info("runner: submit control %r still present after submit", selector)
+            return False
+        return True
 
     async def _settle_turnstile(self) -> None:
         """Wait for every Turnstile container to be rendered into.

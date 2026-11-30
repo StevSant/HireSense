@@ -3,6 +3,31 @@
 A standalone client process that drives the candidate's own browser. It talks
 to HireSense over HTTP only and imports nothing from any module's domain layer,
 so it can run on a laptop while the backend runs anywhere.
+
+Safety rule: whenever the runner is in doubt it escalates to a human, never
+proceeds. Challenges are detected in two places -- the DOM serializer (serialized
+light DOM) and `PlaywrightDriver.challenge_present()` (frames, open shadow
+roots, rendered geometry) -- and every selector is re-verified against the live
+page before it is filled or clicked.
+
+Known limits (tracked in #254), all of which fail in the direction of
+proceeding on a page a human should have taken over:
+
+* Closed shadow roots (`attachShadow({mode: "closed"})`) are unreachable by any
+  client-side means. A widget rendered into one is invisible to both detectors.
+  Frames inside a closed root are still enumerated, so a captcha FRAME from a
+  recognised host is caught; a plain-DOM widget is not.
+* Cross-origin frame contents cannot be read. Frame URLs are matched against
+  `CAPTCHA_FRAME_HOSTS`, so a self-hosted or white-labelled vendor whose frame
+  URL matches none of them goes unseen.
+* A challenge that appears only after the submit click cannot be prevented,
+  only noticed: a live submit whose control does not leave the page within
+  `APPLY_AGENT_SUBMIT_CONFIRM_MS`, or after which a challenge is visible,
+  escalates instead of reporting "submitted".
+
+Do not "fix" these with a raw page-source substring scan for recaptcha or
+turnstile: that is what #248 removed, because Greenhouse ships a reCAPTCHA key
+in a config blob on every job page and every posting escalated.
 """
 
 from hiresense.runner.agent_loop import AgentLoop

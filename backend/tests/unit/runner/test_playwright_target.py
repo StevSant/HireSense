@@ -26,6 +26,7 @@ class _Driver(PlaywrightDriver):
     def __init__(self, page):
         self._page = page
         self._challenge_settle_ms = 3000
+        self._submit_confirm_ms = 1000
 
 
 @pytest.fixture()
@@ -118,3 +119,37 @@ async def test_ambiguous_selector_reports_its_count(page):
     await page.set_content("<html><body><input class='x'><input class='x'></body></html>")
     live = await _Driver(page).describe_target("input.x")
     assert live == {"count": 2, "label": None, "field_type": None}
+
+
+# --- post-submit confirmation (#254) ---------------------------------------
+
+
+async def test_submit_control_replaced_by_a_thank_you_counts_as_landed(page):
+    await page.set_content(
+        "<html><body><form id='f'><button id='go' type='button' "
+        "onclick=\"setTimeout(() => document.getElementById('f').outerHTML = "
+        "'<p>Thanks!</p>', 200)\">Submit</button></form></body></html>"
+    )
+    await page.click("#go")
+    assert await _Driver(page).control_detached("#go") is True
+
+
+async def test_submit_control_that_stays_put_is_not_landed(page):
+    """Validation errors, or an invisible captcha rejecting the token."""
+    await page.set_content(
+        "<html><body><form id='f'><button id='go' type='button' "
+        "onclick=\"document.body.insertAdjacentHTML('beforeend', '<p>Fix errors</p>')\">"
+        "Submit</button></form></body></html>"
+    )
+    await page.click("#go")
+    assert await _Driver(page).control_detached("#go") is False
+
+
+async def test_hidden_but_present_submit_control_is_not_landed(page):
+    """A challenge overlay that hides the form has not submitted anything."""
+    await page.set_content(
+        "<html><body><form id='f'><button id='go' type='button' "
+        "onclick=\"this.style.display = 'none'\">Submit</button></form></body></html>"
+    )
+    await page.click("#go")
+    assert await _Driver(page).control_detached("#go") is False

@@ -32,6 +32,7 @@ async def _drain() -> int:
         driver = PlaywrightDriver(
             settings.apply_agent_cdp_url,
             challenge_settle_ms=settings.apply_agent_challenge_settle_ms,
+            submit_confirm_ms=settings.apply_agent_submit_confirm_ms,
         )
         await driver.start()
         try:

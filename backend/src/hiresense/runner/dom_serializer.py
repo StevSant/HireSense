@@ -127,9 +127,10 @@ def _detect_captcha(soup: BeautifulSoup) -> bool:
     and the hidden `g-recaptcha-response` textarea that holds the token. All
     three are present on a normal, perfectly fillable Greenhouse form.
 
-    If an invisible challenge does reject the submission, that surfaces as a
-    failed submit -- the honest place for it, rather than pre-emptively
-    escalating every job before a single field is typed.
+    If an invisible challenge does reject the submission, the submit control
+    stays on the page and the agent loop escalates after the click (see
+    `AgentLoop._post_submit_doubt`) -- the honest place for it, rather than
+    pre-emptively escalating every job before a single field is typed.
 
     Cloudflare Turnstile is not decided here at all. Its mode is invisible to
     the serialized HTML, so its containers and frames are left to the driver's

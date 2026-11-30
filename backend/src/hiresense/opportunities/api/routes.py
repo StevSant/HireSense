@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 
 from hiresense.identity.api.dependencies import require_auth
 from hiresense.opportunities.api.dependencies import get_opportunities_service
+from hiresense.opportunities.api.reject_legacy_page_params import reject_legacy_page_params
 from hiresense.opportunities.api.schemas import (
     FetchOpportunitiesResponse,
     OpportunityResponse,
@@ -41,7 +42,11 @@ async def _candidate_skills(profile_service: ProfileService) -> list[str]:
     return skills
 
 
-@router.get("", response_model=Page[OpportunityResponse])
+@router.get(
+    "",
+    response_model=Page[OpportunityResponse],
+    dependencies=[Depends(reject_legacy_page_params)],
+)
 async def list_opportunities(
     kind: OpportunityKind | None = None,
     topic: str | None = None,

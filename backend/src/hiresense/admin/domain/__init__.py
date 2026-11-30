@@ -1,3 +1,4 @@
+from hiresense.admin.domain.csv_formula_guard import neutralize_csv_formula
 from hiresense.admin.domain.effective_config import EffectiveFeatureConfig
 from hiresense.admin.domain.encryption import APIKeyCipher, EncryptionUnavailableError
 from hiresense.admin.domain.feature_registry import (
@@ -54,4 +55,5 @@ __all__ = [
     "get_feature",
     "iter_usage_csv",
     "mask_api_key",
+    "neutralize_csv_formula",
 ]

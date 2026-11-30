@@ -107,3 +107,19 @@ async def test_falls_back_to_module_constants_without_settings() -> None:
     await _get(app, {"limit": 5000})
 
     assert service.limits == [50, 100]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("params", [{"page": 2}, {"page_size": 10}, {"page": 2, "limit": 5}])
+async def test_legacy_page_params_fail_loudly_with_the_replacement_named(params: dict) -> None:
+    # Ignoring ?page=2 would silently serve the first page to a stale client.
+    service = FakeOpportunityService()
+    app = _build_app(service, _settings(default=7, maximum=90))
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.get("/opportunities", params=params)
+
+    assert response.status_code == 422
+    detail = response.json()["detail"]
+    assert "limit" in detail and "offset" in detail
+    assert service.limits == []

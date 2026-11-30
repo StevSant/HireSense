@@ -87,6 +87,9 @@ async def observe(
 
     The decision lives here, not in the runner, so the LLM key, the candidate's
     profile, and the grounding rule never leave the backend.
+
+    409 means no runner holds the attempt any more (resumed, abandoned,
+    escalated or swept): nothing was changed and the runner must stop.
     """
     repo = provider.get_repo()
     attempt = repo.get(attempt_id)
@@ -95,7 +98,12 @@ async def observe(
 
     builder = provider.get_context_builder()
     context = await builder.build(attempt) if builder is not None else AgentContext()
-    action = await provider.get_service().observe(attempt_id, body.observation, context)
+    try:
+        action = await provider.get_service().observe(attempt_id, body.observation, context)
+    except AttemptNotLeased as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
     return action.model_dump(mode="json")
 
 

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime, timedelta
+from typing import Any
 
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
@@ -41,6 +42,23 @@ def _to_domain(row: SubmissionAttemptOrm) -> SubmissionAttempt:
         finished_at=row.finished_at,
         created_at=row.created_at,
     )
+
+
+def _row_values(attempt: SubmissionAttempt) -> dict[str, Any]:
+    """The mutable columns of an attempt, as written by every full update."""
+    return {
+        "status": attempt.status.value,
+        "attempt_no": attempt.attempt_no,
+        "packet_id": attempt.packet_id,
+        "escalation_reason": attempt.escalation_reason,
+        "escalated_fields": list(attempt.escalated_fields),
+        "runner_id": attempt.runner_id,
+        "claimed_at": attempt.claimed_at,
+        "lease_expires_at": attempt.lease_expires_at,
+        "evidence": dict(attempt.evidence),
+        "started_at": attempt.started_at,
+        "finished_at": attempt.finished_at,
+    }
 
 
 def _event_to_domain(row: SubmissionEventOrm) -> SubmissionEvent:
@@ -92,26 +110,36 @@ class SubmissionRepositoryImpl(SqlRepository):
 
     def update(self, attempt: SubmissionAttempt) -> SubmissionAttempt:
         updated = self._update_by_pk(
-            SubmissionAttemptOrm,
-            attempt.id,
-            {
-                "status": attempt.status.value,
-                "attempt_no": attempt.attempt_no,
-                "packet_id": attempt.packet_id,
-                "escalation_reason": attempt.escalation_reason,
-                "escalated_fields": list(attempt.escalated_fields),
-                "runner_id": attempt.runner_id,
-                "claimed_at": attempt.claimed_at,
-                "lease_expires_at": attempt.lease_expires_at,
-                "evidence": dict(attempt.evidence),
-                "started_at": attempt.started_at,
-                "finished_at": attempt.finished_at,
-            },
-            _to_domain,
+            SubmissionAttemptOrm, attempt.id, _row_values(attempt), _to_domain
         )
         if updated is None:  # pragma: no cover - callers always hold a live row
             raise RuntimeError(f"submission attempt {attempt.id} vanished before update")
         return updated
+
+    def update_if_status(
+        self, attempt: SubmissionAttempt, *, allowed: frozenset[SubmissionStatus]
+    ) -> SubmissionAttempt | None:
+        """Write `attempt` only if the stored row's status is still in `allowed`.
+
+        The check and the write share one locked read, so a decision taken on
+        an earlier read (resume an escalated attempt, escalate a leased one)
+        cannot land on a row that a human or the sweep moved in between.
+        None when the status no longer allows it, or the row is gone.
+        """
+        with self._session_factory() as session:
+            stmt = (
+                select(SubmissionAttemptOrm)
+                .where(SubmissionAttemptOrm.id == attempt.id)
+                .where(SubmissionAttemptOrm.status.in_([s.value for s in allowed]))
+                .with_for_update()
+            )
+            row = session.scalars(stmt).first()
+            if row is None:
+                return None
+            for column, value in _row_values(attempt).items():
+                setattr(row, column, value)
+            session.commit()
+            return _to_domain(row)
 
     def has_live_attempt(self, application_id: uuid.UUID) -> bool:
         terminal = [s.value for s in SubmissionStatus.terminal()]

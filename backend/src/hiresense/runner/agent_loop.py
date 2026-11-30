@@ -67,7 +67,13 @@ class AgentLoop:
             if not observation["captcha_detected"] and await self._challenge_present():
                 observation["captcha_detected"] = True
             observed = self._index_fields(observation)
-            action = await self._client.observe(attempt_id, observation)
+            try:
+                action = await self._client.observe(attempt_id, observation)
+            except LeaseLostError as exc:
+                # Same as a refused heartbeat: the server will not decide for
+                # an attempt this runner no longer holds, so stop here.
+                logger.warning("runner: stopping attempt %s: %s", attempt_id, exc)
+                return
             kind = action.get("kind")
 
             if kind == "escalate":

@@ -233,3 +233,36 @@ async def test_client_heartbeat_tolerates_a_missed_beat(status_code):
     client = _http_client(status_code)
     await client.heartbeat("a1")
     await client.aclose()
+
+
+class _ObserveRefusedClient(_Client):
+    async def observe(self, attempt_id, observation):
+        self.observations.append(observation)
+        raise LeaseLostError(attempt_id, 409)
+
+
+async def test_a_refused_observe_stops_the_run_without_reporting():
+    """#275 follow-up: observe on an attempt no runner holds is a stop, like a
+    refused heartbeat."""
+    driver = _Driver()
+    client = _ObserveRefusedClient([])
+    await AgentLoop(client, driver, max_steps=5, submit_settle_ms=0).run(_attempt())
+    assert len(client.observations) == 1
+    assert client.completed is None
+    assert client.heartbeats == 0
+    assert not any(call[0] in {"click", "fill", "upload"} for call in driver.calls)
+
+
+@pytest.mark.parametrize("status_code", [404, 409])
+async def test_client_observe_raises_when_the_lease_is_gone(status_code):
+    client = _http_client(status_code)
+    with pytest.raises(LeaseLostError):
+        await client.observe("a1", {})
+    await client.aclose()
+
+
+async def test_client_observe_still_raises_on_a_server_error():
+    client = _http_client(500)
+    with pytest.raises(httpx.HTTPStatusError):
+        await client.observe("a1", {})
+    await client.aclose()

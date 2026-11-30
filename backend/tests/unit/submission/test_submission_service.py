@@ -44,6 +44,13 @@ class _Repo:
         self.rows[attempt.id] = attempt
         return attempt
 
+    def update_if_status(self, attempt, *, allowed):
+        current = self.rows.get(attempt.id)
+        if current is None or current.status not in allowed:
+            return None
+        self.rows[attempt.id] = attempt
+        return attempt
+
     def has_live_attempt(self, application_id):
         return any(
             a.application_id == application_id and a.status not in SubmissionStatus.terminal()
@@ -148,6 +155,12 @@ def _enqueue(svc, application_id=None):
     )
 
 
+def _claimed(svc):
+    """An attempt a runner holds: observe refuses anything else (#275)."""
+    attempt = _enqueue(svc)
+    return svc._repo.update(attempt.model_copy(update={"status": SubmissionStatus.CLAIMED}))
+
+
 def test_daily_cap_blocks_further_enqueues():
     svc = _svc(daily_cap=1)
     assert _enqueue(svc) is not None
@@ -177,7 +190,7 @@ def test_terminal_attempt_does_not_block_a_new_one():
 async def test_escalate_action_transitions_and_records_fields():
     repo = _Repo()
     svc = _svc(repo, agent=_Agent(EscalateAction(reason="no salary", fields=["#s"])))
-    attempt = _enqueue(svc)
+    attempt = _claimed(svc)
     action = await svc.observe(attempt.id, observation=None, context=None)
     assert isinstance(action, EscalateAction)
     stored = repo.get(attempt.id)
@@ -189,7 +202,7 @@ async def test_escalate_action_transitions_and_records_fields():
 async def test_observe_writes_an_audit_event():
     repo = _Repo()
     svc = _svc(repo, agent=_Agent(SubmitAction(selector="#go", dry_run=True)))
-    attempt = _enqueue(svc)
+    attempt = _claimed(svc)
     await svc.observe(attempt.id, observation=None, context=None)
     assert len(repo.events) == 1
     assert repo.events[0].payload["dry_run"] is True
@@ -214,7 +227,7 @@ async def test_pii_values_are_hashed_on_the_audit_tape():
         ),
     ]
     svc = _svc(repo, agent=_Agent(FillFieldsAction(fills=fills)))
-    attempt = _enqueue(svc)
+    attempt = _claimed(svc)
     await svc.observe(attempt.id, observation=None, context=None)
 
     recorded = repo.events[0].payload["fills"]
@@ -500,7 +513,7 @@ async def test_server_escalation_lists_questions_not_selectors():
         )
     )
     svc = _svc(repo, agent=agent)
-    attempt = _enqueue(svc)
+    attempt = _claimed(svc)
     observation = _observation(
         ("#salary", "  Desired   salary "),
         ("div:nth-of-type(2) > input:nth-of-type(1)", ""),
@@ -525,7 +538,7 @@ async def test_resume_of_a_server_escalation_teaches_the_bank_the_question():
     repo, bank = _Repo(), _Bank()
     agent = _Agent(EscalateAction(reason="Needs a human answer", fields=["#salary"]))
     svc = _svc(repo, agent=agent, bank=bank)
-    attempt = _enqueue(svc)
+    attempt = _claimed(svc)
     await svc.observe(
         attempt.id, observation=_observation(("#salary", "Desired salary")), context=None
     )
@@ -632,7 +645,7 @@ async def test_all_unlabelled_fields_keep_a_placeholder_question_quoting_the_rea
         )
     )
     svc = _svc(repo, agent=agent)
-    attempt = _enqueue(svc)
+    attempt = _claimed(svc)
     observation = _observation(
         ("div > input:nth-of-type(1)", ""), ("div > input:nth-of-type(2)", "   ")
     )
@@ -650,7 +663,7 @@ async def test_an_escalation_naming_no_fields_gets_no_placeholder():
     is only for fields that existed but could not be labelled."""
     repo = _Repo()
     svc = _svc(repo, agent=_Agent(EscalateAction(reason="captcha", fields=[])))
-    attempt = _enqueue(svc)
+    attempt = _claimed(svc)
     await svc.observe(attempt.id, observation=_observation(), context=None)
     assert repo.get(attempt.id).escalated_fields == []
 
@@ -659,7 +672,7 @@ async def test_a_labelled_field_leaves_no_placeholder():
     repo = _Repo()
     agent = _Agent(EscalateAction(reason="x", fields=["#salary", "div > input"]))
     svc = _svc(repo, agent=agent)
-    attempt = _enqueue(svc)
+    attempt = _claimed(svc)
     observation = _observation(("#salary", "Desired salary"), ("div > input", ""))
     await svc.observe(attempt.id, observation=observation, context=None)
     assert repo.get(attempt.id).escalated_fields == ["Desired salary"]
@@ -669,7 +682,7 @@ async def test_the_placeholder_answer_never_reaches_the_answer_bank():
     repo, bank = _Repo(), _Bank()
     agent = _Agent(EscalateAction(reason="Unlabelled", fields=["#a", "#b"]))
     svc = _svc(repo, agent=agent, bank=bank)
-    attempt = _enqueue(svc)
+    attempt = _claimed(svc)
     observation = _observation(("#a", ""), ("#b", ""), ("#c", "Start date"))
     await svc.observe(attempt.id, observation=observation, context=None)
     [placeholder] = repo.get(attempt.id).escalated_fields
@@ -680,3 +693,71 @@ async def test_the_placeholder_answer_never_reaches_the_answer_bank():
     assert resumed.status is SubmissionStatus.QUEUED
     # Real questions are still taught; the placeholder is not a question.
     assert bank.remembered == [("Start date", "March")]
+
+
+# --- #275 follow-up: observe only for an attempt a runner holds ---------------
+
+
+@pytest.mark.parametrize(
+    "status",
+    [SubmissionStatus.QUEUED, SubmissionStatus.ESCALATED, SubmissionStatus.ABANDONED],
+)
+async def test_observe_is_refused_unless_a_runner_holds_the_attempt(status):
+    repo, notifier = _Repo(), _Notifier()
+    agent = _Agent(EscalateAction(reason="x", fields=["#s"]))
+    svc = _svc(repo, agent=agent, notifier=notifier)
+    attempt = repo.update(_enqueue(svc).model_copy(update={"status": status}))
+    with pytest.raises(AttemptNotLeased):
+        await svc.observe(attempt.id, observation=None, context=None)
+    # Nothing changed: no status flip, no tape entry, no email.
+    assert repo.get(attempt.id) == attempt
+    assert repo.events == []
+    assert notifier.sent == []
+
+
+class _AbandoningAgent:
+    """Simulates a human abandoning the attempt while the LLM is thinking."""
+
+    def __init__(self, svc, action):
+        self.svc = svc
+        self.action = action
+        self.attempt_id = None
+
+    async def next_action(self, *, observation, context):
+        self.svc.abandon(self.attempt_id)
+        return self.action
+
+
+async def test_an_escalation_does_not_overwrite_an_abandon_made_during_the_llm_call():
+    repo, notifier = _Repo(), _Notifier()
+    svc = _svc(repo, notifier=notifier)
+    agent = _AbandoningAgent(svc, EscalateAction(reason="x", fields=["#s"]))
+    svc._agent = agent
+    attempt = _claimed(svc)
+    agent.attempt_id = attempt.id
+    with pytest.raises(AttemptNotLeased):
+        await svc.observe(attempt.id, observation=None, context=None)
+    assert repo.get(attempt.id).status is SubmissionStatus.ABANDONED
+    assert notifier.sent == []
+
+
+async def test_a_non_escalate_action_is_withheld_once_the_attempt_is_abandoned():
+    repo = _Repo()
+    svc = _svc(repo)
+    agent = _AbandoningAgent(svc, SubmitAction(selector="#go", dry_run=False))
+    svc._agent = agent
+    attempt = _claimed(svc)
+    agent.attempt_id = attempt.id
+    with pytest.raises(AttemptNotLeased):
+        await svc.observe(attempt.id, observation=None, context=None)
+    assert repo.get(attempt.id).status is SubmissionStatus.ABANDONED
+    # The tape still says what the agent decided.
+    assert repo.events[-1].kind is SubmissionEventKind.SUBMIT
+
+
+async def test_observe_moves_a_claimed_attempt_to_in_progress():
+    repo = _Repo()
+    svc = _svc(repo, agent=_Agent(SubmitAction(selector="#go", dry_run=True)))
+    attempt = _claimed(svc)
+    await svc.observe(attempt.id, observation=None, context=None)
+    assert repo.get(attempt.id).status is SubmissionStatus.IN_PROGRESS

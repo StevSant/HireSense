@@ -265,3 +265,24 @@ def test_renew_lease_only_touches_a_held_lease(repo):
     assert repo.renew_lease(created.id, lease_expires_at=later + timedelta(hours=1)) is None
     assert repo.get(created.id) == escalated
     assert repo.renew_lease(uuid.uuid4(), lease_expires_at=later) is None
+
+
+def test_update_if_status_writes_only_from_an_allowed_status(repo):
+    """#275 follow-up: a decision taken on an earlier read must not land on a
+    row that moved in between."""
+    created = repo.create(_attempt())
+    leased = frozenset({SubmissionStatus.CLAIMED, SubmissionStatus.IN_PROGRESS})
+    escalate = created.model_copy(
+        update={"status": SubmissionStatus.ESCALATED, "escalation_reason": "r"}
+    )
+
+    assert repo.update_if_status(escalate, allowed=leased) is None  # still queued
+    assert repo.get(created.id).status is SubmissionStatus.QUEUED
+
+    repo.lease("runner-a", capacity=1, lease_seconds=60, now=datetime.now(timezone.utc))
+    written = repo.update_if_status(escalate, allowed=leased)
+    assert written.status is SubmissionStatus.ESCALATED
+    assert repo.get(created.id).escalation_reason == "r"
+
+    missing = escalate.model_copy(update={"id": uuid.uuid4()})
+    assert repo.update_if_status(missing, allowed=leased) is None

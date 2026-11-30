@@ -62,6 +62,9 @@ _PII_KEYS = frozenset(
 # Evidence key the server stamps on escalations reported by the runner itself
 # (`complete(status=ESCALATED)`), as opposed to ones the form agent raised.
 _ESCALATED_BY_KEY = "escalated_by"
+
+# Statuses in which a runner holds the attempt under a lease.
+_LEASED = frozenset({SubmissionStatus.CLAIMED, SubmissionStatus.IN_PROGRESS})
 _RUNNER = "runner"
 
 # Markers describing the escalation being resumed; dropped on resume so a later
@@ -229,23 +232,33 @@ class SubmissionService:
         observation: PageObservation,
         context: AgentContext,
     ) -> AgentAction:
-        """Ask the agent for the next action and record it on the audit tape."""
+        """Ask the agent for the next action and record it on the audit tape.
+
+        Only for an attempt a runner holds (claimed or in progress). Anything
+        else -- a human resumed or abandoned it, it escalated, or the sweep
+        moved it -- is refused with AttemptNotLeased and left untouched, and
+        the runner must stop. The status is checked again after the agent
+        answers, because the LLM call is the long window in which a human
+        can act: an escalation is written only if the attempt is still
+        leased, and any other action is withheld from a runner that no longer
+        holds the attempt. The tape still records what the agent decided.
+        """
         attempt = await asyncio.to_thread(self._repo.get, attempt_id)
         if attempt is None:
             raise ValueError(f"Submission attempt {attempt_id} not found")
+        if attempt.status not in _LEASED:
+            raise AttemptNotLeased(attempt_id)
 
         if attempt.status is SubmissionStatus.CLAIMED:
-            attempt = await asyncio.to_thread(
-                self._repo.update,
-                attempt.model_copy(update={"status": SubmissionStatus.IN_PROGRESS}),
+            attempt = await self._write_if_leased(
+                attempt.model_copy(update={"status": SubmissionStatus.IN_PROGRESS})
             )
 
         action = await self._agent.next_action(observation=observation, context=context)
         await asyncio.to_thread(self._record, attempt_id, action)
 
         if isinstance(action, EscalateAction):
-            escalated = await asyncio.to_thread(
-                self._repo.update,
+            escalated = await self._write_if_leased(
                 attempt.model_copy(
                     update={
                         "status": SubmissionStatus.ESCALATED,
@@ -255,10 +268,25 @@ class SubmissionService:
                         ),
                         "finished_at": self._clock(),
                     }
-                ),
+                )
             )
             await self._notify_escalations([escalated])
+            return action
+
+        current = await asyncio.to_thread(self._repo.get, attempt_id)
+        if current is None or current.status not in _LEASED:
+            raise AttemptNotLeased(attempt_id)
         return action
+
+    async def _write_if_leased(self, attempt: SubmissionAttempt) -> SubmissionAttempt:
+        """Write an observe-time transition only while a runner still holds
+        the attempt; AttemptNotLeased (nothing written) otherwise."""
+        written = await asyncio.to_thread(self._repo.update_if_status, attempt, allowed=_LEASED)
+        if written is None:
+            if attempt.id is None:  # pragma: no cover - persisted rows always have one
+                raise ValueError("Submission attempt has no id")
+            raise AttemptNotLeased(attempt.id)
+        return written
 
     @staticmethod
     def _questions(

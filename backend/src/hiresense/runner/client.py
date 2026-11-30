@@ -44,9 +44,14 @@ class SubmissionClient:
         return resp.json()
 
     async def observe(self, attempt_id: str, observation: dict) -> dict:
+        """Ask the server for the next action. Raises LeaseLostError on 409/404
+        (the attempt is no longer this runner's: stop); any other failure
+        raises as before."""
         resp = await self._http.post(
             f"/submission/attempts/{attempt_id}/observe", json={"observation": observation}
         )
+        if resp.status_code in _LEASE_LOST_STATUSES:
+            raise LeaseLostError(attempt_id, resp.status_code)
         resp.raise_for_status()
         return resp.json()
 

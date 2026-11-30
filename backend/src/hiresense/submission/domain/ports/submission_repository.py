@@ -23,6 +23,14 @@ class SubmissionRepository(Protocol):
 
     def update(self, attempt: SubmissionAttempt) -> SubmissionAttempt: ...
 
+    def update_if_status(
+        self, attempt: SubmissionAttempt, *, allowed: frozenset[SubmissionStatus]
+    ) -> SubmissionAttempt | None:
+        """Atomically write `attempt` only if the stored status is still in
+        `allowed` (one locked read-check-write). None otherwise, or when the
+        attempt does not exist."""
+        ...
+
     def has_live_attempt(self, application_id: uuid.UUID) -> bool: ...
 
     def count_created_since(self, since: datetime) -> int: ...

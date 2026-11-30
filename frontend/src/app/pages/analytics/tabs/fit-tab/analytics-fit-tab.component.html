@@ -16,6 +16,11 @@
   } @else if (skillGap(); as g) {
     @if (g.has_profile) {
       <app-bar-chart [rows]="gapRows(g)" emptyText="No gaps — you cover the market." />
+      @if (gapTruncated(g) > 0) {
+        <app-status-note class="row-cap-note">
+          Showing the top {{ gapRows(g).length }} of {{ g.missing.length }} missing skills.
+        </app-status-note>
+      }
     } @else {
       <app-status-note>Upload a CV to see your skill gap.</app-status-note>
     }

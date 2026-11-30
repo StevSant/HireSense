@@ -41,12 +41,14 @@ from hiresense.runner.browser_driver import BrowserDriver
 from hiresense.runner.client import SubmissionClient
 from hiresense.runner.dom_serializer import serialize_dom
 from hiresense.runner.fingerprint_matches import fingerprint_matches
+from hiresense.runner.lease_lost_error import LeaseLostError
 from hiresense.runner.normalize_field_type import normalize_field_type
 from hiresense.runner.target_verification_error import TargetVerificationError
 
 __all__ = [
     "AgentLoop",
     "BrowserDriver",
+    "LeaseLostError",
     "SubmissionClient",
     "TargetVerificationError",
     "fingerprint_matches",

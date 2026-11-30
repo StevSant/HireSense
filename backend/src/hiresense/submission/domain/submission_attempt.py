@@ -7,6 +7,8 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 from hiresense.submission.domain.submission_status import SubmissionStatus
+from hiresense.submission.domain.submit_clicked_key import SUBMIT_CLICKED_KEY
+from hiresense.submission.domain.submit_intent_key import SUBMIT_INTENT_KEY
 
 
 class SubmissionAttempt(BaseModel):
@@ -31,3 +33,16 @@ class SubmissionAttempt(BaseModel):
     created_at: datetime | None = None
 
     model_config = {"from_attributes": True}
+
+    @property
+    def may_have_been_submitted(self) -> bool:
+        """True once a live submit click happened, or may have.
+
+        Either marker counts: `submit_clicked` (the runner escalated after
+        clicking, or the sweep found it lost after its checkpoint) or the
+        submit checkpoint itself (the runner announced the click). Such an
+        attempt may already be with the employer, which changes what the
+        reviewer must do first -- see `SubmissionService.resume` and the
+        escalation email.
+        """
+        return bool(self.evidence.get(SUBMIT_CLICKED_KEY) or self.evidence.get(SUBMIT_INTENT_KEY))

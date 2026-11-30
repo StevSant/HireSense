@@ -274,3 +274,64 @@ async def test_submit_intent_needs_a_live_lease(harness):
     assert accepted.status_code == 200
     assert accepted.json()["evidence"]["submit_intent_at"]
     assert missing.status_code == 404
+
+
+async def test_heartbeat_is_refused_once_no_runner_holds_the_attempt(harness):
+    """#275: a heartbeat must not keep a lease alive on an attempt that a human
+    took over (here: escalated by the agent, then abandoned)."""
+    build, repo, _ = harness
+    app, _ = build(action=EscalateAction(reason="Desired salary", fields=["#salary"]))
+    async with _client(app) as client:
+        created = await client.post("/submission/enqueue", json=_enqueue_body())
+        attempt_id = created.json()["id"]
+        queued_beat = await client.post(f"/submission/attempts/{attempt_id}/heartbeat")
+        await client.post("/submission/lease", json={"runner_id": "r1", "capacity": 5})
+        await client.post(
+            f"/submission/attempts/{attempt_id}/observe",
+            json={"observation": {"url": "https://x.test", "title": "t", "fields": []}},
+        )
+        before = repo.get(uuid.UUID(attempt_id))
+        escalated_beat = await client.post(f"/submission/attempts/{attempt_id}/heartbeat")
+    assert queued_beat.status_code == 409
+    assert escalated_beat.status_code == 409
+    assert repo.get(uuid.UUID(attempt_id)) == before
+
+
+async def test_resume_is_refused_unless_the_attempt_is_escalated(harness):
+    build, _, bank = harness
+    app, _ = build()
+    async with _client(app) as client:
+        created = await client.post("/submission/enqueue", json=_enqueue_body())
+        attempt_id = created.json()["id"]
+        await client.post("/submission/lease", json={"runner_id": "r1", "capacity": 5})
+        refused = await client.post(
+            f"/submission/attempts/{attempt_id}/resume",
+            json={"answers": {"Q": "A"}, "confirm_resubmit": True},
+        )
+        current = await client.get(f"/submission/attempts/{attempt_id}")
+    assert refused.status_code == 409
+    assert "not waiting for review" in refused.json()["detail"]
+    assert current.json()["status"] == SubmissionStatus.CLAIMED.value
+    assert bank.remembered == []
+
+
+async def test_observe_is_refused_once_a_human_abandoned_the_attempt(harness):
+    """#275 follow-up: a runner still mid-run must not escalate (or act on) an
+    attempt the candidate abandoned."""
+    build, repo, _ = harness
+    app, _ = build(action=EscalateAction(reason="Desired salary", fields=["#salary"]))
+    async with _client(app) as client:
+        created = await client.post("/submission/enqueue", json=_enqueue_body())
+        attempt_id = created.json()["id"]
+        await client.post("/submission/lease", json={"runner_id": "r1", "capacity": 5})
+        await client.post(f"/submission/attempts/{attempt_id}/abandon")
+        refused = await client.post(
+            f"/submission/attempts/{attempt_id}/observe",
+            json={"observation": {"url": "https://x.test", "title": "t", "fields": []}},
+        )
+        tape = await client.get(f"/submission/attempts/{attempt_id}/events")
+    assert refused.status_code == 409
+    stored = repo.get(uuid.UUID(attempt_id))
+    assert stored.status is SubmissionStatus.ABANDONED
+    assert stored.escalation_reason is None
+    assert tape.json() == []

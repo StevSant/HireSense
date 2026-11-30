@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
-from typing import Protocol
+from typing import Any, Protocol
 
 from hiresense.submission.domain.submission_attempt import SubmissionAttempt
 from hiresense.submission.domain.submission_event import SubmissionEvent
@@ -23,6 +23,19 @@ class SubmissionRepository(Protocol):
 
     def update(self, attempt: SubmissionAttempt) -> SubmissionAttempt: ...
 
+    def update_if_status(
+        self,
+        attempt: SubmissionAttempt,
+        *,
+        allowed: frozenset[SubmissionStatus],
+        expected_evidence: dict[str, Any] | None = None,
+    ) -> SubmissionAttempt | None:
+        """Atomically write `attempt` only if the stored status is still in
+        `allowed` and, when given, the stored evidence still equals
+        `expected_evidence` (one locked read-check-write). None otherwise, or
+        when the attempt does not exist."""
+        ...
+
     def has_live_attempt(self, application_id: uuid.UUID) -> bool: ...
 
     def count_created_since(self, since: datetime) -> int: ...
@@ -42,6 +55,14 @@ class SubmissionRepository(Protocol):
         """Atomically stamp the submit checkpoint and renew the lease, only if
         the attempt is claimed or in progress and its lease has not expired.
         None when that does not hold (or the attempt does not exist)."""
+        ...
+
+    def renew_lease(
+        self, attempt_id: uuid.UUID, *, lease_expires_at: datetime
+    ) -> SubmissionAttempt | None:
+        """Atomically move the lease expiry, only if the attempt is claimed or
+        in progress. Touches nothing else. None when that does not hold (or
+        the attempt does not exist)."""
         ...
 
     def escalate_expired_submits(self, now: datetime, *, reason: str) -> list[SubmissionAttempt]:

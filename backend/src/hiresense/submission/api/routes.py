@@ -20,6 +20,7 @@ from hiresense.submission.api.schemas import (
 )
 from hiresense.submission.domain import (
     AgentContext,
+    AttemptNotEscalated,
     AttemptNotLeased,
     ResubmitConfirmationRequired,
     SubmissionAttempt,
@@ -86,6 +87,9 @@ async def observe(
 
     The decision lives here, not in the runner, so the LLM key, the candidate's
     profile, and the grounding rule never leave the backend.
+
+    409 means no runner holds the attempt any more (resumed, abandoned,
+    escalated or swept): nothing was changed and the runner must stop.
     """
     repo = provider.get_repo()
     attempt = repo.get(attempt_id)
@@ -94,7 +98,12 @@ async def observe(
 
     builder = provider.get_context_builder()
     context = await builder.build(attempt) if builder is not None else AgentContext()
-    action = await provider.get_service().observe(attempt_id, body.observation, context)
+    try:
+        action = await provider.get_service().observe(attempt_id, body.observation, context)
+    except AttemptNotLeased as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
     return action.model_dump(mode="json")
 
 
@@ -103,7 +112,13 @@ def heartbeat(
     attempt_id: uuid.UUID,
     provider: Annotated[SubmissionProvider, Depends(get_submission_provider)],
 ) -> SubmissionAttempt:
-    attempt = provider.get_service().heartbeat(attempt_id)
+    """Extend the runner's lease. 409 means the attempt is no longer claimed or
+    in progress (resumed, abandoned, escalated or swept): nothing was changed
+    and the runner must stop working on it."""
+    try:
+        attempt = provider.get_service().heartbeat(attempt_id)
+    except AttemptNotLeased as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     if attempt is None:
         raise HTTPException(status_code=404, detail="Submission attempt not found")
     return attempt
@@ -154,7 +169,7 @@ async def resume(
         return await provider.get_service().resume(
             attempt_id, body.answers, confirm_resubmit=body.confirm_resubmit
         )
-    except ResubmitConfirmationRequired as exc:
+    except (AttemptNotEscalated, ResubmitConfirmationRequired) as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc

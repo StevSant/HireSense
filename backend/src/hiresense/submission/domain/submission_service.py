@@ -18,6 +18,7 @@ from hiresense.submission.domain.agent_action import (
 )
 from hiresense.submission.domain.agent_context import AgentContext
 from hiresense.submission.domain.answer_source import AnswerSource
+from hiresense.submission.domain.attempt_not_escalated import AttemptNotEscalated
 from hiresense.submission.domain.attempt_not_leased import AttemptNotLeased
 from hiresense.submission.domain.mechanical_event_kinds import MECHANICAL_EVENT_KINDS
 from hiresense.submission.domain.page_observation import PageObservation
@@ -32,6 +33,10 @@ from hiresense.submission.domain.submission_event_kind import SubmissionEventKin
 from hiresense.submission.domain.submission_status import SubmissionStatus
 from hiresense.submission.domain.submit_clicked_key import SUBMIT_CLICKED_KEY
 from hiresense.submission.domain.submit_intent_key import SUBMIT_INTENT_KEY
+from hiresense.submission.domain.unlabelled_fields_question import unlabelled_fields_question
+from hiresense.submission.domain.unlabelled_fields_question_prefix import (
+    UNLABELLED_FIELDS_QUESTION_PREFIX,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -57,6 +62,9 @@ _PII_KEYS = frozenset(
 # Evidence key the server stamps on escalations reported by the runner itself
 # (`complete(status=ESCALATED)`), as opposed to ones the form agent raised.
 _ESCALATED_BY_KEY = "escalated_by"
+
+# Statuses in which a runner holds the attempt under a lease.
+_LEASED = frozenset({SubmissionStatus.CLAIMED, SubmissionStatus.IN_PROGRESS})
 _RUNNER = "runner"
 
 # Markers describing the escalation being resumed; dropped on resume so a later
@@ -168,15 +176,22 @@ class SubmissionService:
         )
 
     def heartbeat(self, attempt_id: uuid.UUID) -> SubmissionAttempt | None:
-        attempt = self._repo.get(attempt_id)
-        if attempt is None:
-            return None
-        now = self._clock()
-        return self._repo.update(
-            attempt.model_copy(
-                update={"lease_expires_at": now + timedelta(seconds=self._lease_seconds)}
-            )
+        """Extend the lease of an attempt a runner still holds.
+
+        None when the attempt does not exist. Refused with AttemptNotLeased,
+        changing nothing, when it is not claimed or in progress: a human
+        resumed or abandoned it, or the sweep moved it, and the runner must
+        stop rather than keep a lease alive on an attempt that is no longer
+        its own.
+        """
+        renewed = self._repo.renew_lease(
+            attempt_id, lease_expires_at=self._clock() + timedelta(seconds=self._lease_seconds)
         )
+        if renewed is not None:
+            return renewed
+        if self._repo.get(attempt_id) is None:
+            return None
+        raise AttemptNotLeased(attempt_id)
 
     def record_submit_intent(self, attempt_id: uuid.UUID, *, selector: str) -> SubmissionAttempt:
         """The submit checkpoint: the runner is about to click a LIVE submit.
@@ -217,37 +232,66 @@ class SubmissionService:
         observation: PageObservation,
         context: AgentContext,
     ) -> AgentAction:
-        """Ask the agent for the next action and record it on the audit tape."""
+        """Ask the agent for the next action and record it on the audit tape.
+
+        Only for an attempt a runner holds (claimed or in progress). Anything
+        else -- a human resumed or abandoned it, it escalated, or the sweep
+        moved it -- is refused with AttemptNotLeased and left untouched, and
+        the runner must stop. The status is checked again after the agent
+        answers, because the LLM call is the long window in which a human
+        can act: an escalation is written only if the attempt is still
+        leased, and any other action is withheld from a runner that no longer
+        holds the attempt. The tape still records what the agent decided.
+        """
         attempt = await asyncio.to_thread(self._repo.get, attempt_id)
         if attempt is None:
             raise ValueError(f"Submission attempt {attempt_id} not found")
+        if attempt.status not in _LEASED:
+            raise AttemptNotLeased(attempt_id)
 
         if attempt.status is SubmissionStatus.CLAIMED:
-            attempt = await asyncio.to_thread(
-                self._repo.update,
-                attempt.model_copy(update={"status": SubmissionStatus.IN_PROGRESS}),
+            attempt = await self._write_if_leased(
+                attempt.model_copy(update={"status": SubmissionStatus.IN_PROGRESS})
             )
 
         action = await self._agent.next_action(observation=observation, context=context)
         await asyncio.to_thread(self._record, attempt_id, action)
 
         if isinstance(action, EscalateAction):
-            escalated = await asyncio.to_thread(
-                self._repo.update,
+            escalated = await self._write_if_leased(
                 attempt.model_copy(
                     update={
                         "status": SubmissionStatus.ESCALATED,
                         "escalation_reason": action.reason,
-                        "escalated_fields": self._questions(action.fields, observation),
+                        "escalated_fields": self._questions(
+                            action.fields, observation, reason=action.reason
+                        ),
                         "finished_at": self._clock(),
                     }
-                ),
+                )
             )
             await self._notify_escalations([escalated])
+            return action
+
+        current = await asyncio.to_thread(self._repo.get, attempt_id)
+        if current is None or current.status not in _LEASED:
+            raise AttemptNotLeased(attempt_id)
         return action
 
+    async def _write_if_leased(self, attempt: SubmissionAttempt) -> SubmissionAttempt:
+        """Write an observe-time transition only while a runner still holds
+        the attempt; AttemptNotLeased (nothing written) otherwise."""
+        written = await asyncio.to_thread(self._repo.update_if_status, attempt, allowed=_LEASED)
+        if written is None:
+            if attempt.id is None:  # pragma: no cover - persisted rows always have one
+                raise ValueError("Submission attempt has no id")
+            raise AttemptNotLeased(attempt.id)
+        return written
+
     @staticmethod
-    def _questions(fields: list[str], observation: PageObservation | None) -> list[str]:
+    def _questions(
+        fields: list[str], observation: PageObservation | None, *, reason: str
+    ) -> list[str]:
         """The questions a human must answer, never the selectors behind them.
 
         The form agent names the fields it could not answer by selector. The
@@ -258,6 +302,13 @@ class SubmissionService:
         label has no question to key an answer on and is dropped (the reason
         and the audit tape still name it). Entries that are not observed
         selectors are already questions and are kept.
+
+        When the agent named fields but every one was unlabelled, nothing
+        survives, and an escalation with no question lets resume go through
+        without a human answering anything -- only for the agent to escalate
+        again. One placeholder question quoting the reason is kept instead
+        (`unlabelled_fields_question`); `resume` never writes its reply to the
+        answer bank.
         """
         labels = {f.selector: f.label for f in observation.fields} if observation else {}
         questions: list[str] = []
@@ -265,6 +316,8 @@ class SubmissionService:
             question = " ".join(labels.get(field, field).split())
             if question and question not in questions:
                 questions.append(question)
+        if fields and not questions:
+            return [unlabelled_fields_question(reason)]
         return questions
 
     def _record(self, attempt_id: uuid.UUID, action: AgentAction) -> None:
@@ -422,40 +475,94 @@ class SubmissionService:
         """Take the human's answers, teach them to the answer bank, re-queue.
 
         The write-back is the point: the same question must not escalate twice.
-        It is skipped for runner-reported escalations, which ask no question.
+        It is skipped for runner-reported escalations, which ask no question,
+        and for the unlabelled-fields placeholder, which is not a question any
+        form asks (see `unlabelled_fields_question`).
 
-        An attempt that escalated after a live submit click may already be with
-        the employer, and re-queuing it fills and submits the form again. That
-        is refused with ResubmitConfirmationRequired unless `confirm_resubmit`
-        says a human checked and wants it sent again.
+        Only an escalated attempt can be resumed (AttemptNotEscalated
+        otherwise): on a claimed or in-progress one, re-queuing would wipe the
+        submit checkpoint while its runner may still click.
+
+        An attempt that escalated after a live submit click -- or after its
+        runner recorded the submit checkpoint, which means the click may have
+        happened -- may already be with the employer, and re-queuing it fills
+        and submits the form again. That is refused with
+        ResubmitConfirmationRequired unless `confirm_resubmit` says a human
+        checked and wants it sent again.
+
+        The decision and the re-queue are not split across a stale read: the
+        write is a compare-and-set on the status and the evidence the guards
+        were evaluated on (see `_requeue`).
         """
         attempt = self._require(attempt_id)
-        if attempt.evidence.get(SUBMIT_CLICKED_KEY) and not confirm_resubmit:
-            raise ResubmitConfirmationRequired(attempt_id)
+        self._check_resumable(attempt_id, attempt, confirm_resubmit=confirm_resubmit)
         if attempt.evidence.get(_ESCALATED_BY_KEY) == _RUNNER:
             pairs: list[tuple[str, str]] = []
         else:
-            pairs = [(q, a) for q, a in answers.items() if a and a.strip()]
+            pairs = [
+                (q, a)
+                for q, a in answers.items()
+                if a and a.strip() and not q.startswith(UNLABELLED_FIELDS_QUESTION_PREFIX)
+            ]
         if pairs:
             try:
                 await self._bank.remember(pairs)
             except Exception:  # noqa: BLE001 - a failed write-back must not block the retry
                 logger.exception("submission: could not persist resumed answers")
-        return self._repo.update(
-            attempt.model_copy(
-                update={
-                    "status": SubmissionStatus.QUEUED,
-                    "escalation_reason": None,
-                    "escalated_fields": [],
-                    "evidence": {
-                        k: v for k, v in attempt.evidence.items() if k not in _ESCALATION_MARKERS
-                    },
-                    "runner_id": None,
-                    "claimed_at": None,
-                    "lease_expires_at": None,
-                    "finished_at": None,
-                }
+        return self._requeue(attempt_id, attempt, confirm_resubmit=confirm_resubmit)
+
+    @staticmethod
+    def _check_resumable(
+        attempt_id: uuid.UUID, attempt: SubmissionAttempt, *, confirm_resubmit: bool
+    ) -> None:
+        if attempt.status is not SubmissionStatus.ESCALATED:
+            raise AttemptNotEscalated(attempt_id, attempt.status)
+        if attempt.may_have_been_submitted and not confirm_resubmit:
+            raise ResubmitConfirmationRequired(attempt_id)
+
+    def _requeue(
+        self, attempt_id: uuid.UUID, attempt: SubmissionAttempt, *, confirm_resubmit: bool
+    ) -> SubmissionAttempt:
+        """Put an escalated attempt back in the queue, atomically.
+
+        One locked read-check-write: it lands only if the row is still
+        escalated with exactly the evidence the resume guards were checked
+        on. If the row moved (a human abandoned or resumed it, a late runner
+        report changed its evidence), the guards are re-run on the fresh row
+        and the write is retried once. A row that newly says the form may
+        have been submitted is refused even with `confirm_resubmit`: the
+        human confirmed without knowing that.
+        """
+        for _ in range(2):
+            written = self._repo.update_if_status(
+                self._requeued(attempt),
+                allowed=frozenset({SubmissionStatus.ESCALATED}),
+                expected_evidence=attempt.evidence,
             )
+            if written is not None:
+                return written
+            seen = attempt
+            attempt = self._require(attempt_id)
+            self._check_resumable(attempt_id, attempt, confirm_resubmit=confirm_resubmit)
+            if attempt.may_have_been_submitted and not seen.may_have_been_submitted:
+                raise ResubmitConfirmationRequired(attempt_id)
+        raise AttemptNotEscalated(attempt_id, attempt.status)
+
+    @staticmethod
+    def _requeued(attempt: SubmissionAttempt) -> SubmissionAttempt:
+        return attempt.model_copy(
+            update={
+                "status": SubmissionStatus.QUEUED,
+                "escalation_reason": None,
+                "escalated_fields": [],
+                "evidence": {
+                    k: v for k, v in attempt.evidence.items() if k not in _ESCALATION_MARKERS
+                },
+                "runner_id": None,
+                "claimed_at": None,
+                "lease_expires_at": None,
+                "finished_at": None,
+            }
         )
 
     def abandon(self, attempt_id: uuid.UUID) -> SubmissionAttempt:

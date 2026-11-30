@@ -1,10 +1,12 @@
 <section class="queue">
   <header class="queue__header">
     <div>
-      <h1>Needs your answer</h1>
+      <h1>Needs your attention</h1>
       <p class="queue__lede">
-        Auto-apply paused these applications because it could not answer a question from your
-        profile, your verified claims, or the job posting. Nothing is submitted until you answer.
+        Auto-apply paused these applications. Most could not answer a question from your profile,
+        your verified claims, or the job posting, and nothing is sent until you answer. Ones marked
+        "May already be submitted" stopped after clicking submit: check the employer's site before
+        doing anything else.
       </p>
     </div>
     <button type="button" class="btn" (click)="load()" [disabled]="loading()">Refresh</button>
@@ -29,6 +31,9 @@
         <li class="attempt">
           <button type="button" class="attempt__summary" (click)="toggle(attempt.id)">
             <span class="attempt__job">{{ attempt.job_id }}</span>
+            @if (mayHaveBeenSubmitted(attempt)) {
+              <span class="attempt__badge">May already be submitted</span>
+            }
             <span class="attempt__reason">{{ attempt.escalation_reason }}</span>
             <span class="attempt__count"> {{ attempt.escalated_fields.length }} question(s) </span>
           </button>
@@ -43,7 +48,7 @@
 
               @for (field of attempt.escalated_fields; track field) {
                 <label class="attempt__field">
-                  <span class="attempt__label">{{ field }}</span>
+                  <span class="attempt__label">{{ questionText(field) }}</span>
                   <textarea
                     rows="3"
                     [ngModel]="answerFor(attempt.id, field)"

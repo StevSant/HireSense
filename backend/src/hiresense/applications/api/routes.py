@@ -3,11 +3,8 @@ from __future__ import annotations
 import uuid as uuid_mod
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
-from fastapi.responses import StreamingResponse
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 
-from hiresense.shared.kernel import Page, PageParams, get_page_params
-from hiresense.shared.ports import LatexCompileError
 from hiresense.applications.api.dependencies import (
     get_application_service,
     get_apply_service,
@@ -30,20 +27,22 @@ from hiresense.applications.domain.aggregate import (
     InterviewPrepView,
     MatchView,
 )
-from hiresense.applications.domain.application_service import ApplicationService
-from hiresense.applications.domain.apply_service import ApplyService
-from hiresense.applications.domain.autofill_plan_view import AutofillPlanView
-from hiresense.applications.domain.artifact_service import ArtifactService
 from hiresense.applications.domain.application_packet import (
     ApplicationPacket,
     ApplicationPacketNotReadyError,
     ApplicationPacketService,
 )
+from hiresense.applications.domain.application_service import ApplicationService
+from hiresense.applications.domain.apply_service import ApplyService
+from hiresense.applications.domain.artifact_service import ArtifactService
+from hiresense.applications.domain.autofill_plan_view import AutofillPlanView
 from hiresense.applications.domain.pdf_quality import PdfInspection, inspect_pdf
 from hiresense.identity.api.dependencies import enforce_expensive_rate_limit, require_auth
 from hiresense.ingestion.api.dependencies import get_job_query
-from hiresense.ingestion.domain.models import NormalizedJob
 from hiresense.ingestion.domain.job_query_service import JobQueryService
+from hiresense.ingestion.domain.models import NormalizedJob
+from hiresense.shared.kernel import Page, PageParams, get_page_params
+from hiresense.shared.ports import LatexCompileError
 from hiresense.tracking.domain import InvalidStatusTransitionError
 
 router = APIRouter(

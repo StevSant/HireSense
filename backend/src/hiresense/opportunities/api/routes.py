@@ -7,7 +7,6 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from hiresense.identity.api.dependencies import require_auth
-from hiresense.shared.kernel import Page, PageParams, make_page_params
 from hiresense.opportunities.api.dependencies import get_opportunities_service
 from hiresense.opportunities.api.schemas import (
     FetchOpportunitiesResponse,
@@ -17,6 +16,7 @@ from hiresense.opportunities.domain.models import OpportunityKind
 from hiresense.opportunities.domain.services import OpportunityIngestionService
 from hiresense.profile.api.dependencies import get_profile_service
 from hiresense.profile.domain.services import ProfileService
+from hiresense.shared.kernel import Page, PageParams, make_page_params
 
 router = APIRouter(
     prefix="/opportunities",

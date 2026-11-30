@@ -8,8 +8,8 @@ from hiresense.submission.domain import (
     EscalateAction,
     FieldAnswer,
     FillFieldsAction,
-    SubmissionService,
     ResubmitConfirmationRequired,
+    SubmissionService,
     SubmissionStatus,
     SubmitAction,
 )

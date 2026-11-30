@@ -10,7 +10,12 @@ from hiresense.submission.domain.agent_action import (
 )
 from hiresense.submission.domain.agent_context import AgentContext
 from hiresense.submission.domain.answer_source import AnswerSource
+from hiresense.submission.domain.attempt_already_finished import AttemptAlreadyFinished
+from hiresense.submission.domain.attempt_changed_while_resuming import (
+    AttemptChangedWhileResuming,
+)
 from hiresense.submission.domain.attempt_not_escalated import AttemptNotEscalated
+from hiresense.submission.domain.attempt_not_found import AttemptNotFound
 from hiresense.submission.domain.attempt_not_leased import AttemptNotLeased
 from hiresense.submission.domain.field_answer import FieldAnswer
 from hiresense.submission.domain.form_agent_service import FormAgentService
@@ -20,6 +25,9 @@ from hiresense.submission.domain.form_answer_prompt import (
 )
 from hiresense.submission.domain.form_field import FormField
 from hiresense.submission.domain.grounding import enforce_grounding
+from hiresense.submission.domain.malformed_agent_action_reason import (
+    MALFORMED_AGENT_ACTION_REASON,
+)
 from hiresense.submission.domain.mechanical_event_kinds import MECHANICAL_EVENT_KINDS
 from hiresense.submission.domain.page_observation import PageObservation
 from hiresense.submission.domain.resubmit_confirmation_required import (
@@ -41,7 +49,10 @@ __all__ = [
     "AgentAction",
     "AgentContext",
     "AnswerSource",
+    "AttemptAlreadyFinished",
+    "AttemptChangedWhileResuming",
     "AttemptNotEscalated",
+    "AttemptNotFound",
     "AttemptNotLeased",
     "ClickAction",
     "DoneAction",
@@ -52,6 +63,7 @@ __all__ = [
     "FormAgentService",
     "build_form_answer_prompt",
     "FormField",
+    "MALFORMED_AGENT_ACTION_REASON",
     "MECHANICAL_EVENT_KINDS",
     "enforce_grounding",
     "NavigateAction",

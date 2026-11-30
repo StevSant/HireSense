@@ -5,7 +5,7 @@ import hashlib
 import logging
 import uuid
 from datetime import datetime, time, timedelta, timezone
-from typing import Any, Callable
+from typing import Any, Callable, NoReturn
 
 from hiresense.submission.domain.agent_action import (
     AgentAction,
@@ -18,8 +18,16 @@ from hiresense.submission.domain.agent_action import (
 )
 from hiresense.submission.domain.agent_context import AgentContext
 from hiresense.submission.domain.answer_source import AnswerSource
+from hiresense.submission.domain.attempt_already_finished import AttemptAlreadyFinished
+from hiresense.submission.domain.attempt_changed_while_resuming import (
+    AttemptChangedWhileResuming,
+)
 from hiresense.submission.domain.attempt_not_escalated import AttemptNotEscalated
+from hiresense.submission.domain.attempt_not_found import AttemptNotFound
 from hiresense.submission.domain.attempt_not_leased import AttemptNotLeased
+from hiresense.submission.domain.malformed_agent_action_reason import (
+    MALFORMED_AGENT_ACTION_REASON,
+)
 from hiresense.submission.domain.mechanical_event_kinds import MECHANICAL_EVENT_KINDS
 from hiresense.submission.domain.page_observation import PageObservation
 from hiresense.submission.domain.ports.answer_bank_port import AnswerBankPort
@@ -175,17 +183,22 @@ class SubmissionService:
             now=self._clock(),
         )
 
-    def heartbeat(self, attempt_id: uuid.UUID) -> SubmissionAttempt | None:
-        """Extend the lease of an attempt a runner still holds.
+    def heartbeat(
+        self, attempt_id: uuid.UUID, *, lease_token: str | None
+    ) -> SubmissionAttempt | None:
+        """Extend the lease of an attempt the calling runner still holds.
 
         None when the attempt does not exist. Refused with AttemptNotLeased,
-        changing nothing, when it is not claimed or in progress: a human
-        resumed or abandoned it, or the sweep moved it, and the runner must
-        stop rather than keep a lease alive on an attempt that is no longer
-        its own.
+        changing nothing, when it is not claimed or in progress, or when
+        `lease_token` is not the token of its current lease: a human resumed
+        or abandoned it, or the sweep moved it (and maybe re-leased it to
+        another runner), and the runner must stop rather than keep a lease
+        alive on an attempt that is no longer its own.
         """
         renewed = self._repo.renew_lease(
-            attempt_id, lease_expires_at=self._clock() + timedelta(seconds=self._lease_seconds)
+            attempt_id,
+            lease_token=lease_token,
+            lease_expires_at=self._clock() + timedelta(seconds=self._lease_seconds),
         )
         if renewed is not None:
             return renewed
@@ -193,7 +206,9 @@ class SubmissionService:
             return None
         raise AttemptNotLeased(attempt_id)
 
-    def record_submit_intent(self, attempt_id: uuid.UUID, *, selector: str) -> SubmissionAttempt:
+    def record_submit_intent(
+        self, attempt_id: uuid.UUID, *, selector: str, lease_token: str | None
+    ) -> SubmissionAttempt:
         """The submit checkpoint: the runner is about to click a LIVE submit.
 
         Written before the click so the server knows about it even if the
@@ -203,14 +218,15 @@ class SubmissionService:
         lease, so the post-submit confirmation window is not mistaken for a
         dead runner.
 
-        Refused with AttemptNotLeased when no live lease holds the attempt: the
-        runner must not click then. The check and the write are one atomic
-        repository call, so a concurrent sweep cannot re-queue the attempt
-        between them.
+        Refused with AttemptNotLeased when no live lease holds the attempt, or
+        the live lease is not the caller's (`lease_token` mismatch): the runner
+        must not click then. The check and the write are one atomic repository
+        call, so a concurrent sweep cannot re-queue the attempt between them.
         """
         now = self._clock()
         attempt = self._repo.record_submit_intent(
             attempt_id,
+            lease_token=lease_token,
             now=now,
             lease_expires_at=now + timedelta(seconds=self._lease_seconds),
         )
@@ -231,30 +247,34 @@ class SubmissionService:
         attempt_id: uuid.UUID,
         observation: PageObservation,
         context: AgentContext,
+        *,
+        lease_token: str | None,
     ) -> AgentAction:
         """Ask the agent for the next action and record it on the audit tape.
 
-        Only for an attempt a runner holds (claimed or in progress). Anything
-        else -- a human resumed or abandoned it, it escalated, or the sweep
-        moved it -- is refused with AttemptNotLeased and left untouched, and
-        the runner must stop. The status is checked again after the agent
-        answers, because the LLM call is the long window in which a human
-        can act: an escalation is written only if the attempt is still
-        leased, and any other action is withheld from a runner that no longer
-        holds the attempt. The tape still records what the agent decided.
+        Only for the runner that holds the attempt: claimed or in progress,
+        under the lease `lease_token` names. Anything else -- a human resumed
+        or abandoned it, it escalated, or the sweep moved it and maybe
+        re-leased it to another runner -- is refused with AttemptNotLeased and
+        left untouched, and the runner must stop. The lease is checked again
+        after the agent answers, because the LLM call is the long window in
+        which a human can act: an escalation is written only if the attempt is
+        still the caller's, and any other action is withheld from a runner that
+        no longer holds the attempt. The tape still records what the agent
+        decided.
         """
         attempt = await asyncio.to_thread(self._repo.get, attempt_id)
         if attempt is None:
-            raise ValueError(f"Submission attempt {attempt_id} not found")
-        if attempt.status not in _LEASED:
+            raise AttemptNotFound(attempt_id)
+        if not self._holds(attempt, lease_token):
             raise AttemptNotLeased(attempt_id)
 
         if attempt.status is SubmissionStatus.CLAIMED:
             attempt = await self._write_if_leased(
-                attempt.model_copy(update={"status": SubmissionStatus.IN_PROGRESS})
+                attempt.model_copy(update={"status": SubmissionStatus.IN_PROGRESS}), lease_token
             )
 
-        action = await self._agent.next_action(observation=observation, context=context)
+        action = await self._next_action(attempt_id, observation, context)
         await asyncio.to_thread(self._record, attempt_id, action)
 
         if isinstance(action, EscalateAction):
@@ -267,24 +287,66 @@ class SubmissionService:
                             action.fields, observation, reason=action.reason
                         ),
                         "finished_at": self._clock(),
+                        "lease_expires_at": None,
+                        "lease_token": None,
                     }
-                )
+                ),
+                lease_token,
             )
             await self._notify_escalations([escalated])
             return action
 
         current = await asyncio.to_thread(self._repo.get, attempt_id)
-        if current is None or current.status not in _LEASED:
+        if current is None or not self._holds(current, lease_token):
             raise AttemptNotLeased(attempt_id)
         return action
 
-    async def _write_if_leased(self, attempt: SubmissionAttempt) -> SubmissionAttempt:
-        """Write an observe-time transition only while a runner still holds
-        the attempt; AttemptNotLeased (nothing written) otherwise."""
-        written = await asyncio.to_thread(self._repo.update_if_status, attempt, allowed=_LEASED)
+    async def _next_action(
+        self, attempt_id: uuid.UUID, observation: PageObservation, context: AgentContext
+    ) -> AgentAction:
+        """The agent's next action, or an escalation when it could not build one.
+
+        A malformed action (a pydantic `ValidationError` is a `ValueError`) is
+        not a missing attempt: it used to surface as a 404, the runner stopped
+        silently and the attempt sat in progress until the lease sweep handed
+        it to the next runner -- which hit the same page and the same failure.
+        It escalates to a human instead (#277). The error stays in the server
+        log; the reason the human sees is generic, because the error can quote
+        model output carrying the candidate's data.
+        """
+        try:
+            return await self._agent.next_action(observation=observation, context=context)
+        except ValueError:
+            logger.exception(
+                "submission: the form agent produced an unusable action for %s; escalating",
+                attempt_id,
+            )
+            return EscalateAction(reason=MALFORMED_AGENT_ACTION_REASON, fields=[])
+
+    @staticmethod
+    def _holds(attempt: SubmissionAttempt, lease_token: str | None) -> bool:
+        """True when `lease_token` names the attempt's current, live lease.
+
+        A missing token never matches: a call that cannot prove which lease it
+        acts under is refused, not trusted (#277).
+        """
+        return (
+            attempt.status in _LEASED and bool(lease_token) and attempt.lease_token == lease_token
+        )
+
+    async def _write_if_leased(
+        self, attempt: SubmissionAttempt, lease_token: str | None
+    ) -> SubmissionAttempt:
+        """Write an observe-time transition only while the calling runner
+        still holds the attempt; AttemptNotLeased (nothing written) otherwise."""
+        if attempt.id is None:  # pragma: no cover - persisted rows always have one
+            raise ValueError("Submission attempt has no id")
+        if not lease_token:
+            raise AttemptNotLeased(attempt.id)
+        written = await asyncio.to_thread(
+            self._repo.update_if_status, attempt, allowed=_LEASED, lease_token=lease_token
+        )
         if written is None:
-            if attempt.id is None:  # pragma: no cover - persisted rows always have one
-                raise ValueError("Submission attempt has no id")
             raise AttemptNotLeased(attempt.id)
         return written
 
@@ -384,8 +446,21 @@ class SubmissionService:
         *,
         status: SubmissionStatus,
         evidence: dict[str, Any] | None = None,
+        lease_token: str | None,
     ) -> SubmissionAttempt:
+        """Record the outcome the runner holding the attempt reports.
+
+        Lands only while that runner still holds it: claimed or in progress
+        under the lease `lease_token` names, checked and written in one locked
+        read (`update_if_status`). Otherwise -- a human abandoned or resumed
+        it, the sweep moved it and maybe re-leased it to another runner -- the
+        outcome is dropped with AttemptNotLeased and a warning in the log, so a
+        stale report can neither overwrite a human's decision nor the run of
+        the runner that holds the attempt now (#277).
+        """
         attempt = self._require(attempt_id)
+        if not self._holds(attempt, lease_token):
+            self._drop_stale_outcome(attempt_id, status)
         evidence = dict(evidence or {})
         checkpoint = attempt.evidence.get(SUBMIT_INTENT_KEY)
         if checkpoint:
@@ -400,7 +475,9 @@ class SubmissionService:
             "evidence": evidence,
             "finished_at": self._clock(),
             "lease_expires_at": None,
+            "lease_token": None,
         }
+        escalation: EscalateAction | None = None
         if status is SubmissionStatus.ESCALATED:
             # The runner escalates on its own when it cannot prove a selector
             # still points at the field it observed, or cannot confirm a live
@@ -412,7 +489,6 @@ class SubmissionService:
                 reason=str(evidence.get("reason") or "The runner escalated this attempt"),
                 fields=[str(f) for f in fields] if isinstance(fields, list) else [],
             )
-            self._record(attempt_id, escalation)
             evidence[_ESCALATED_BY_KEY] = _RUNNER
             update["escalation_reason"] = escalation.reason
             # The runner's "fields" are CSS selectors, not questions. Listing
@@ -421,9 +497,26 @@ class SubmissionService:
             # answer bank keyed by that selector. The selector stays on the
             # audit tape and in the evidence.
             update["escalated_fields"] = []
-        completed = self._repo.update(attempt.model_copy(update=update))
+        completed = self._repo.update_if_status(
+            attempt.model_copy(update=update), allowed=_LEASED, lease_token=lease_token
+        )
+        if completed is None:
+            self._drop_stale_outcome(attempt_id, status)
+        if escalation is not None:
+            # On the tape only once the escalation landed: a dropped report
+            # changed nothing, so there is no decision to record.
+            self._record(attempt_id, escalation)
         self._prune_mechanical_events()
         return completed
+
+    @staticmethod
+    def _drop_stale_outcome(attempt_id: uuid.UUID, status: SubmissionStatus) -> NoReturn:
+        logger.warning(
+            "submission: dropped a %s report for %s from a runner that no longer holds it",
+            status.value,
+            attempt_id,
+        )
+        raise AttemptNotLeased(attempt_id)
 
     async def report_outcome(
         self,
@@ -431,6 +524,7 @@ class SubmissionService:
         *,
         status: SubmissionStatus,
         evidence: dict[str, Any] | None = None,
+        lease_token: str | None,
     ) -> SubmissionAttempt:
         """The runner's `/complete`: `complete`, then notify on an escalation.
 
@@ -440,7 +534,7 @@ class SubmissionService:
         agent raises, so it pings the candidate the same way.
         """
         completed = await asyncio.to_thread(
-            self.complete, attempt_id, status=status, evidence=evidence
+            self.complete, attempt_id, status=status, evidence=evidence, lease_token=lease_token
         )
         if completed.status is SubmissionStatus.ESCALATED:
             await self._notify_escalations([completed])
@@ -531,7 +625,10 @@ class SubmissionService:
         report changed its evidence), the guards are re-run on the fresh row
         and the write is retried once. A row that newly says the form may
         have been submitted is refused even with `confirm_resubmit`: the
-        human confirmed without knowing that.
+        human confirmed without knowing that. A row that is still escalated
+        but changed again after the retry is refused with
+        AttemptChangedWhileResuming: nothing was re-queued, and the human
+        should refresh and resume again.
         """
         for _ in range(2):
             written = self._repo.update_if_status(
@@ -546,7 +643,7 @@ class SubmissionService:
             self._check_resumable(attempt_id, attempt, confirm_resubmit=confirm_resubmit)
             if attempt.may_have_been_submitted and not seen.may_have_been_submitted:
                 raise ResubmitConfirmationRequired(attempt_id)
-        raise AttemptNotEscalated(attempt_id, attempt.status)
+        raise AttemptChangedWhileResuming(attempt_id)
 
     @staticmethod
     def _requeued(attempt: SubmissionAttempt) -> SubmissionAttempt:
@@ -561,21 +658,28 @@ class SubmissionService:
                 "runner_id": None,
                 "claimed_at": None,
                 "lease_expires_at": None,
+                "lease_token": None,
                 "finished_at": None,
             }
         )
 
     def abandon(self, attempt_id: uuid.UUID) -> SubmissionAttempt:
-        attempt = self._require(attempt_id)
-        return self._repo.update(
-            attempt.model_copy(
-                update={
-                    "status": SubmissionStatus.ABANDONED,
-                    "finished_at": self._clock(),
-                    "lease_expires_at": None,
-                }
-            )
-        )
+        """A human's "don't apply": stop the attempt for good.
+
+        One conditional write (`mark_abandoned`): it lands only on an attempt
+        that has not finished, and touches only the status, the finish time
+        and the lease, so it can neither turn a `submitted` attempt into
+        `abandoned` nor wipe evidence -- such as the submit checkpoint -- a
+        runner wrote after an earlier read. Ending the lease also fences the
+        runner out: its next call gets 409 and it stops (#277).
+
+        AttemptAlreadyFinished when the attempt is submitted, failed or
+        already abandoned.
+        """
+        abandoned = self._repo.mark_abandoned(attempt_id, now=self._clock())
+        if abandoned is not None:
+            return abandoned
+        raise AttemptAlreadyFinished(attempt_id, self._require(attempt_id).status)
 
     async def sweep_expired(self) -> int:
         """Reclaim the leases of runners that stopped responding.
@@ -624,5 +728,5 @@ class SubmissionService:
     def _require(self, attempt_id: uuid.UUID) -> SubmissionAttempt:
         attempt = self._repo.get(attempt_id)
         if attempt is None:
-            raise ValueError(f"Submission attempt {attempt_id} not found")
+            raise AttemptNotFound(attempt_id)
         return attempt

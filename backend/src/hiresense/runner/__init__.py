@@ -16,6 +16,12 @@ runner then dies before `/complete`, the lease sweep escalates the attempt
 (`submit_clicked: true`) instead of handing it to another runner, which would
 submit the application twice. Dry-run never records it.
 
+Every call made under a lease carries the lease's fencing token (header
+`X-Lease-Token`, issued fresh per lease). A runner that stalled until its lease
+was swept and handed to another runner -- even one with the same runner id --
+gets 409 on its heartbeat, observe, submit-intent and complete, raises
+LeaseLostError and stops without touching the page again.
+
 Known limits (tracked in #254), all of which fail in the direction of
 proceeding on a page a human should have taken over:
 
@@ -42,11 +48,13 @@ from hiresense.runner.client import SubmissionClient
 from hiresense.runner.dom_serializer import serialize_dom
 from hiresense.runner.fingerprint_matches import fingerprint_matches
 from hiresense.runner.lease_lost_error import LeaseLostError
+from hiresense.runner.lease_token_header import LEASE_TOKEN_HEADER
 from hiresense.runner.normalize_field_type import normalize_field_type
 from hiresense.runner.target_verification_error import TargetVerificationError
 
 __all__ = [
     "AgentLoop",
+    "LEASE_TOKEN_HEADER",
     "BrowserDriver",
     "LeaseLostError",
     "SubmissionClient",

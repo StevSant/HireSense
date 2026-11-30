@@ -37,6 +37,7 @@ def _to_domain(row: SubmissionAttemptOrm) -> SubmissionAttempt:
         runner_id=row.runner_id,
         claimed_at=row.claimed_at,
         lease_expires_at=row.lease_expires_at,
+        lease_token=row.lease_token,
         evidence=dict(row.evidence or {}),
         started_at=row.started_at,
         finished_at=row.finished_at,
@@ -55,6 +56,7 @@ def _row_values(attempt: SubmissionAttempt) -> dict[str, Any]:
         "runner_id": attempt.runner_id,
         "claimed_at": attempt.claimed_at,
         "lease_expires_at": attempt.lease_expires_at,
+        "lease_token": attempt.lease_token,
         "evidence": dict(attempt.evidence),
         "started_at": attempt.started_at,
         "finished_at": attempt.finished_at,
@@ -86,6 +88,7 @@ def _new_orm(attempt: SubmissionAttempt) -> SubmissionAttemptOrm:
         runner_id=attempt.runner_id,
         claimed_at=attempt.claimed_at,
         lease_expires_at=attempt.lease_expires_at,
+        lease_token=attempt.lease_token,
         evidence=dict(attempt.evidence),
         started_at=attempt.started_at,
         finished_at=attempt.finished_at,
@@ -122,15 +125,23 @@ class SubmissionRepositoryImpl(SqlRepository):
         *,
         allowed: frozenset[SubmissionStatus],
         expected_evidence: dict[str, Any] | None = None,
+        lease_token: str | None = None,
     ) -> SubmissionAttempt | None:
         """Write `attempt` only if the stored row's status is still in `allowed`
-        (and, when given, its evidence still equals `expected_evidence`).
+        (and, when given, its evidence still equals `expected_evidence` and its
+        lease token still equals `lease_token`).
 
         The check and the write share one locked read, so a decision taken on
         an earlier read (resume an escalated attempt, escalate a leased one)
         cannot land on a row that a human or the sweep moved in between.
         None when the row no longer matches, or is gone.
+
+        Fail-closed: a write that targets a leased status (claimed/in_progress)
+        must name the lease token it holds. Omitting it would let a fenced-out
+        runner's write land (#277), so it is a programming error, not a no-op.
         """
+        if lease_token is None and any(s.value in _LEASED for s in allowed):
+            raise ValueError("update_if_status on a leased status requires lease_token")
         with self._session_factory() as session:
             stmt = (
                 select(SubmissionAttemptOrm)
@@ -142,6 +153,8 @@ class SubmissionRepositoryImpl(SqlRepository):
             if row is None:
                 return None
             if expected_evidence is not None and dict(row.evidence or {}) != expected_evidence:
+                return None
+            if lease_token is not None and row.lease_token != lease_token:
                 return None
             for column, value in _row_values(attempt).items():
                 setattr(row, column, value)
@@ -172,7 +185,9 @@ class SubmissionRepositoryImpl(SqlRepository):
         """Claim up to `capacity` queued attempts in one transaction.
 
         The select-then-update runs inside a single session so two runners
-        polling at the same moment cannot both claim the same row.
+        polling at the same moment cannot both claim the same row. Each claim
+        gets a fresh fencing token (#277), even for the same `runner_id`: two
+        overlapping runs on one machine share a runner id, not a lease.
         """
         if capacity <= 0:
             return []
@@ -191,6 +206,7 @@ class SubmissionRepositoryImpl(SqlRepository):
                 row.runner_id = runner_id
                 row.claimed_at = now
                 row.lease_expires_at = expires
+                row.lease_token = uuid.uuid4().hex
                 if row.started_at is None:
                     row.started_at = now
             session.commit()
@@ -225,6 +241,7 @@ class SubmissionRepositoryImpl(SqlRepository):
                 row.runner_id = None
                 row.claimed_at = None
                 row.lease_expires_at = None
+                row.lease_token = None
                 if row.attempt_no >= max_attempts:
                     row.status = SubmissionStatus.FAILED.value
                     row.finished_at = now
@@ -252,24 +269,35 @@ class SubmissionRepositoryImpl(SqlRepository):
                 row.evidence = {**(row.evidence or {}), SUBMIT_CLICKED_KEY: True}
                 row.runner_id = None
                 row.lease_expires_at = None
+                row.lease_token = None
                 row.finished_at = now
             session.commit()
             return [_to_domain(row) for row in rows]
 
     def record_submit_intent(
-        self, attempt_id: uuid.UUID, *, now: datetime, lease_expires_at: datetime
+        self,
+        attempt_id: uuid.UUID,
+        *,
+        lease_token: str | None,
+        now: datetime,
+        lease_expires_at: datetime,
     ) -> SubmissionAttempt | None:
-        """Stamp the submit checkpoint, only under a live lease.
+        """Stamp the submit checkpoint, only under the caller's live lease.
 
         The lease check and the write share one locked read, so the lease
         sweep cannot re-queue the attempt in between: either the sweep sees
-        the checkpoint, or this call sees the expired lease and refuses.
+        the checkpoint, or this call sees the expired lease and refuses. The
+        fencing token is part of that read, so a runner whose lease was swept
+        and re-issued to another runner is refused too (#277).
         """
+        if not lease_token:
+            return None
         with self._session_factory() as session:
             stmt = (
                 select(SubmissionAttemptOrm)
                 .where(SubmissionAttemptOrm.id == attempt_id)
                 .where(SubmissionAttemptOrm.status.in_(_LEASED))
+                .where(SubmissionAttemptOrm.lease_token == lease_token)
                 .where(SubmissionAttemptOrm.lease_expires_at.is_not(None))
                 .where(SubmissionAttemptOrm.lease_expires_at >= now)
                 .with_for_update()
@@ -282,20 +310,50 @@ class SubmissionRepositoryImpl(SqlRepository):
             session.commit()
             return _to_domain(row)
 
-    def renew_lease(
-        self, attempt_id: uuid.UUID, *, lease_expires_at: datetime
-    ) -> SubmissionAttempt | None:
-        """A heartbeat: extend the lease of an attempt a runner still holds.
+    def mark_abandoned(self, attempt_id: uuid.UUID, *, now: datetime) -> SubmissionAttempt | None:
+        """A human's abandon, as one conditional write.
 
-        The status check and the write share one locked read, and only the
-        expiry is written, so a heartbeat racing a resume or an abandon can
-        neither overwrite the new status nor stretch a lease that is gone.
+        The terminal-status check and the write share one locked read, and
+        only the status, the finish time and the lease are written: a runner
+        finishing the attempt at the same moment either lands first (and the
+        abandon is refused) or finds it abandoned (and its report is refused).
         """
+        terminal = [s.value for s in SubmissionStatus.terminal()]
+        with self._session_factory() as session:
+            stmt = (
+                select(SubmissionAttemptOrm)
+                .where(SubmissionAttemptOrm.id == attempt_id)
+                .where(SubmissionAttemptOrm.status.not_in(terminal))
+                .with_for_update()
+            )
+            row = session.scalars(stmt).first()
+            if row is None:
+                return None
+            row.status = SubmissionStatus.ABANDONED.value
+            row.finished_at = now
+            row.lease_expires_at = None
+            row.lease_token = None
+            session.commit()
+            return _to_domain(row)
+
+    def renew_lease(
+        self, attempt_id: uuid.UUID, *, lease_token: str | None, lease_expires_at: datetime
+    ) -> SubmissionAttempt | None:
+        """A heartbeat: extend the lease of an attempt the caller still holds.
+
+        The status and fencing-token checks and the write share one locked
+        read, and only the expiry is written, so a heartbeat racing a resume or
+        an abandon can neither overwrite the new status nor stretch a lease
+        that is gone -- or that now belongs to another runner (#277).
+        """
+        if not lease_token:
+            return None
         with self._session_factory() as session:
             stmt = (
                 select(SubmissionAttemptOrm)
                 .where(SubmissionAttemptOrm.id == attempt_id)
                 .where(SubmissionAttemptOrm.status.in_(_LEASED))
+                .where(SubmissionAttemptOrm.lease_token == lease_token)
                 .with_for_update()
             )
             row = session.scalars(stmt).first()

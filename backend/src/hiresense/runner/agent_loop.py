@@ -52,6 +52,20 @@ class AgentLoop:
         self._submit_settle_ms = submit_settle_ms
 
     async def run(self, attempt: dict) -> None:
+        """Drive one attempt to an outcome.
+
+        Stops -- without touching the page again or reporting anything -- as
+        soon as any server call says the lease is gone (LeaseLostError): a
+        human took the attempt over, or the sweep reclaimed it and maybe gave
+        it to another runner. Whatever this runner did next would be done to
+        an attempt that is no longer its own (#277).
+        """
+        try:
+            await self._run(attempt)
+        except LeaseLostError as exc:
+            logger.warning("runner: stopping attempt %s: %s", attempt["id"], exc)
+
+    async def _run(self, attempt: dict) -> None:
         attempt_id = attempt["id"]
         await self._driver.goto(attempt["target_url"])
 
@@ -67,13 +81,7 @@ class AgentLoop:
             if not observation["captcha_detected"] and await self._challenge_present():
                 observation["captcha_detected"] = True
             observed = self._index_fields(observation)
-            try:
-                action = await self._client.observe(attempt_id, observation)
-            except LeaseLostError as exc:
-                # Same as a refused heartbeat: the server will not decide for
-                # an attempt this runner no longer holds, so stop here.
-                logger.warning("runner: stopping attempt %s: %s", attempt_id, exc)
-                return
+            action = await self._client.observe(attempt_id, observation)
             kind = action.get("kind")
 
             if kind == "escalate":
@@ -94,14 +102,7 @@ class AgentLoop:
             except TargetVerificationError as exc:
                 await self._escalate(attempt_id, exc)
                 return
-            try:
-                await self._client.heartbeat(attempt_id)
-            except LeaseLostError as exc:
-                # A human resumed or abandoned the attempt, or the sweep moved
-                # it: it is no longer ours. Stop without touching the page or
-                # reporting an outcome -- the server already owns its state.
-                logger.warning("runner: stopping attempt %s: %s", attempt_id, exc)
-                return
+            await self._client.heartbeat(attempt_id)
 
         logger.warning("runner: attempt %s hit the %d-step ceiling", attempt_id, self._max_steps)
         await self._client.complete(
@@ -269,6 +270,9 @@ class AgentLoop:
         """
         try:
             await self._client.submit_intent(attempt_id, selector)
+        except LeaseLostError:
+            # Not ours any more: stop the whole run, not just the click.
+            raise
         except Exception:  # noqa: BLE001 - unconfirmed means do not click
             logger.exception(
                 "runner: could not record the submit checkpoint for %s; not clicking submit",

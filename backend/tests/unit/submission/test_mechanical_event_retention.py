@@ -5,6 +5,9 @@ from datetime import datetime, timedelta, timezone
 
 from hiresense.submission.domain import (
     MECHANICAL_EVENT_KINDS,
+    ClickAction,
+    DoneAction,
+    NavigateAction,
     SubmissionAttempt,
     SubmissionEventKind,
     SubmissionService,
@@ -92,6 +95,8 @@ def test_a_failed_prune_does_not_fail_the_completion():
 def test_decision_kinds_are_never_prunable():
     kept = {
         SubmissionEventKind.FILL,
+        SubmissionEventKind.CLICK,
+        SubmissionEventKind.DONE,
         SubmissionEventKind.UPLOAD,
         SubmissionEventKind.LLM_DECISION,
         SubmissionEventKind.ESCALATE,
@@ -99,4 +104,13 @@ def test_decision_kinds_are_never_prunable():
         SubmissionEventKind.ERROR,
     }
     assert MECHANICAL_EVENT_KINDS.isdisjoint(kept)
-    assert MECHANICAL_EVENT_KINDS == {SubmissionEventKind.NAVIGATE, SubmissionEventKind.CLICK}
+    assert MECHANICAL_EVENT_KINDS == {SubmissionEventKind.NAVIGATE}
+
+
+def test_click_and_done_are_recorded_under_their_own_kinds():
+    # A click can tick a consent checkbox, and DONE carries the final evidence;
+    # recording either as NAVIGATE would let the retention sweep delete it.
+    describe = SubmissionService._describe
+    assert describe(ClickAction(selector="#consent"))[0] is SubmissionEventKind.CLICK
+    assert describe(DoneAction(evidence={"url": "x"}))[0] is SubmissionEventKind.DONE
+    assert describe(NavigateAction(url="https://example.com"))[0] is SubmissionEventKind.NAVIGATE

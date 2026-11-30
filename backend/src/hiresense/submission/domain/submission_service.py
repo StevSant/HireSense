@@ -9,6 +9,8 @@ from typing import Any, Callable
 
 from hiresense.submission.domain.agent_action import (
     AgentAction,
+    ClickAction,
+    DoneAction,
     EscalateAction,
     FillFieldsAction,
     SubmitAction,
@@ -249,6 +251,12 @@ class SubmissionService:
                 "selector": action.selector,
                 "artifact": action.artifact,
             }
+        if isinstance(action, ClickAction):
+            # Its own kind, not NAVIGATE: a click can be evidence (ticking a
+            # consent checkbox), and the retention sweep prunes NAVIGATE.
+            return SubmissionEventKind.CLICK, action.model_dump(mode="json")
+        if isinstance(action, DoneAction):
+            return SubmissionEventKind.DONE, action.model_dump(mode="json")
         return SubmissionEventKind.NAVIGATE, action.model_dump(mode="json")
 
     # --- terminal transitions ---------------------------------------------
@@ -293,7 +301,7 @@ class SubmissionService:
         return completed
 
     def _prune_mechanical_events(self) -> int:
-        """Opt-in: drop old navigate/click steps from the audit tape.
+        """Opt-in: drop old navigate steps from the audit tape.
 
         Runs once per finished attempt, so its frequency is bounded by the
         daily cap. Off (0) by default -- the tape is kept forever unless the

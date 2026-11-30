@@ -9,6 +9,7 @@ class SubmissionEventKind(str, enum.Enum):
     NAVIGATE = "navigate"
     FILL = "fill"
     CLICK = "click"
+    DONE = "done"
     UPLOAD = "upload"
     LLM_DECISION = "llm_decision"
     ESCALATE = "escalate"

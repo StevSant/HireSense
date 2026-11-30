@@ -17,8 +17,8 @@ class SubmissionEventOrm(Base):
     project: this is the evidence trail for applications sent under the
     candidate's name, and silently deleting it would defeat its purpose. The
     only opt-in exception is SUBMISSION_MECHANICAL_EVENT_RETENTION_DAYS, which
-    drops old navigate/click steps (see MECHANICAL_EVENT_KINDS) and never
-    touches a fill, upload, decision, escalation, submit or error entry.
+    drops old navigate steps (see MECHANICAL_EVENT_KINDS) and never touches a
+    fill, click, upload, decision, done, escalation, submit or error entry.
     """
 
     __tablename__ = "submission_events"

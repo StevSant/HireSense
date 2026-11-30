@@ -119,8 +119,8 @@ question is never asked twice — that write-back is what lets the queue drain o
 **The audit tape is kept forever by default.** Unlike every other operational table,
 `submission_events` has no retention timer: it is the evidence of what went out under your
 name and why. `SUBMISSION_MECHANICAL_EVENT_RETENTION_DAYS` (default `0` = never) can opt in to
-pruning old navigate/click steps only; fill, upload, decision, escalation, submit and error
-entries are never deleted (`submission/domain/mechanical_event_kinds.py`).
+pruning old navigate steps only; fill, click, upload, decision, done, escalation, submit and
+error entries are never deleted (`submission/domain/mechanical_event_kinds.py`).
 
 Kill it without a redeploy from the admin scheduler toggles, or by setting
 `AUTOPILOT_SUBMIT_ENABLED=false`.

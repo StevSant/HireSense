@@ -143,6 +143,25 @@ describe('QueueComponent', () => {
     expect(component.error()).toContain('not waiting for review');
   });
 
+  it('does not claim nothing was sent for a post-click escalation', () => {
+    const fixture = createAndLoad([
+      { ...ESCALATED, id: 'att-2', escalated_fields: [], evidence: { submit_clicked: true } },
+      { ...ESCALATED, id: 'att-3', escalated_fields: [], evidence: { submit_intent_at: 'x' } },
+      ESCALATED,
+    ]);
+    const component = fixture.componentInstance;
+    const [clicked, checkpointed, paused] = component.attempts();
+    expect(component.mayHaveBeenSubmitted(clicked)).toBe(true);
+    expect(component.mayHaveBeenSubmitted(checkpointed)).toBe(true);
+    expect(component.mayHaveBeenSubmitted(paused)).toBe(false);
+
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelectorAll('.attempt__badge').length).toBe(2);
+    const text = root.textContent ?? '';
+    expect(text).not.toContain('Nothing is submitted until you answer');
+    expect(text).toContain("check the employer's site");
+  });
+
   it('toggles a row open and closed', () => {
     const fixture = createAndLoad();
     const component = fixture.componentInstance;

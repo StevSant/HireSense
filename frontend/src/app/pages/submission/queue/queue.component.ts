@@ -75,6 +75,15 @@ export class QueueComponent implements OnInit {
     }));
   }
 
+  /**
+   * True when submit was clicked (or announced) before this escalation, so the
+   * form may already be with the employer. Mirrors the backend's
+   * `SubmissionAttempt.may_have_been_submitted`.
+   */
+  mayHaveBeenSubmitted(attempt: SubmissionAttempt): boolean {
+    return Boolean(attempt.evidence?.['submit_clicked'] || attempt.evidence?.['submit_intent_at']);
+  }
+
   /** True for the backend's unlabelled-fields placeholder, which is not a profile question. */
   isPlaceholder(field: string): boolean {
     return field.startsWith(UNLABELLED_FIELDS_QUESTION_PREFIX);

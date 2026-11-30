@@ -5,6 +5,11 @@
   } @else if (market(); as m) {
     <h3 class="sub">Top skills in demand</h3>
     <app-bar-chart [rows]="skillRows(m)" emptyText="No skills in the corpus yet." />
+    @if (skillsTruncated(m) > 0) {
+      <app-status-note class="row-cap-note">
+        Showing the top {{ skillRows(m).length }} of {{ m.top_skills.length }} skills.
+      </app-status-note>
+    }
     <h3 class="sub">Remote vs on-site</h3>
     <app-bar-chart [rows]="remoteRows(m)" emptyText="No modality data." />
     <h3 class="sub">Postings per week</h3>

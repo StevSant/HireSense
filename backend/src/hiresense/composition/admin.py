@@ -68,7 +68,12 @@ def build_admin(infra: SharedInfra) -> AdminBuild:
         env_api_key=s.llm_api_key,
     )
     usage_recorder = UsageRecorder(repo=usage_repo)
-    usage_aggregator = UsageAggregator(repo=usage_repo, recent_limit=s.admin_usage_recent_limit)
+    usage_aggregator = UsageAggregator(
+        repo=usage_repo,
+        recent_limit=s.admin_usage_recent_limit,
+        export_batch_size=s.admin_usage_export_batch_size,
+        export_default_days=s.admin_usage_export_default_days,
+    )
     provider = AdminProvider(
         settings_service=settings_service,
         usage_aggregator=usage_aggregator,

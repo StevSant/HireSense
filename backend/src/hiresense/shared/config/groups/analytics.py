@@ -1,3 +1,4 @@
+from pydantic import Field
 from pydantic_settings import BaseSettings
 
 
@@ -40,3 +41,9 @@ class AnalyticsSettings(BaseSettings):
     # ?limit= separately (1..500); this is the server-side default applied when
     # no explicit limit is passed.
     admin_usage_recent_limit: int = 100
+    # Rows fetched per keyset batch by GET /admin/usage/export. The CSV is
+    # streamed one batch at a time, so this bounds the export's memory use.
+    admin_usage_export_batch_size: int = Field(default=1000, ge=1)
+    # Window (days back from now) the export covers when the caller passes no
+    # ?days=. The log is append-only, so the export is always windowed.
+    admin_usage_export_default_days: int = Field(default=90, ge=1, le=365)

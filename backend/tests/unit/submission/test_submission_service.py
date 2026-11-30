@@ -44,9 +44,11 @@ class _Repo:
         self.rows[attempt.id] = attempt
         return attempt
 
-    def update_if_status(self, attempt, *, allowed):
+    def update_if_status(self, attempt, *, allowed, expected_evidence=None):
         current = self.rows.get(attempt.id)
         if current is None or current.status not in allowed:
+            return None
+        if expected_evidence is not None and current.evidence != expected_evidence:
             return None
         self.rows[attempt.id] = attempt
         return attempt
@@ -761,3 +763,75 @@ async def test_observe_moves_a_claimed_attempt_to_in_progress():
     attempt = _claimed(svc)
     await svc.observe(attempt.id, observation=None, context=None)
     assert repo.get(attempt.id).status is SubmissionStatus.IN_PROGRESS
+
+
+# --- #275 follow-up: resume is one atomic read-check-write -------------------
+
+
+class _RacingRepo(_Repo):
+    """Lets a test change the row between resume's read and its write."""
+
+    def __init__(self):
+        super().__init__()
+        self.before_write = None
+
+    def update_if_status(self, attempt, *, allowed, expected_evidence=None):
+        if self.before_write is not None:
+            hook, self.before_write = self.before_write, None
+            hook()
+        return super().update_if_status(
+            attempt, allowed=allowed, expected_evidence=expected_evidence
+        )
+
+
+def _escalated(repo, svc, evidence=None):
+    attempt = _enqueue(svc)
+    return repo.update(
+        attempt.model_copy(
+            update={"status": SubmissionStatus.ESCALATED, "evidence": evidence or {}}
+        )
+    )
+
+
+async def test_resume_does_not_requeue_an_attempt_abandoned_mid_resume():
+    repo = _RacingRepo()
+    svc = _svc(repo)
+    attempt = _escalated(repo, svc)
+    repo.before_write = lambda: svc.abandon(attempt.id)
+    with pytest.raises(AttemptNotEscalated):
+        await svc.resume(attempt.id, {})
+    assert repo.get(attempt.id).status is SubmissionStatus.ABANDONED
+
+
+async def test_resume_refuses_when_the_click_marker_lands_mid_resume_even_if_confirmed():
+    """The human confirmed a re-run of a pre-click escalation; if a late runner
+    report now says submit was clicked, that confirmation did not cover it."""
+    repo = _RacingRepo()
+    svc = _svc(repo)
+    attempt = _escalated(repo, svc)
+
+    def late_click():
+        stored = repo.get(attempt.id)
+        repo.update(stored.model_copy(update={"evidence": {SUBMIT_CLICKED_KEY: True}}))
+
+    repo.before_write = late_click
+    with pytest.raises(ResubmitConfirmationRequired):
+        await svc.resume(attempt.id, {}, confirm_resubmit=True)
+    stored = repo.get(attempt.id)
+    assert stored.status is SubmissionStatus.ESCALATED
+    assert stored.evidence[SUBMIT_CLICKED_KEY] is True
+
+
+async def test_resume_retries_once_when_harmless_evidence_changed_mid_resume():
+    repo = _RacingRepo()
+    svc = _svc(repo)
+    attempt = _escalated(repo, svc, evidence={"reason": "old"})
+
+    def note():
+        stored = repo.get(attempt.id)
+        repo.update(stored.model_copy(update={"evidence": {"reason": "new"}}))
+
+    repo.before_write = note
+    resumed = await svc.resume(attempt.id, {})
+    assert resumed.status is SubmissionStatus.QUEUED
+    assert resumed.evidence == {"reason": "new"}

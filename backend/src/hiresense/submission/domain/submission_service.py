@@ -489,12 +489,13 @@ class SubmissionService:
         and submits the form again. That is refused with
         ResubmitConfirmationRequired unless `confirm_resubmit` says a human
         checked and wants it sent again.
+
+        The decision and the re-queue are not split across a stale read: the
+        write is a compare-and-set on the status and the evidence the guards
+        were evaluated on (see `_requeue`).
         """
         attempt = self._require(attempt_id)
-        if attempt.status is not SubmissionStatus.ESCALATED:
-            raise AttemptNotEscalated(attempt_id, attempt.status)
-        if attempt.may_have_been_submitted and not confirm_resubmit:
-            raise ResubmitConfirmationRequired(attempt_id)
+        self._check_resumable(attempt_id, attempt, confirm_resubmit=confirm_resubmit)
         if attempt.evidence.get(_ESCALATED_BY_KEY) == _RUNNER:
             pairs: list[tuple[str, str]] = []
         else:
@@ -508,21 +509,60 @@ class SubmissionService:
                 await self._bank.remember(pairs)
             except Exception:  # noqa: BLE001 - a failed write-back must not block the retry
                 logger.exception("submission: could not persist resumed answers")
-        return self._repo.update(
-            attempt.model_copy(
-                update={
-                    "status": SubmissionStatus.QUEUED,
-                    "escalation_reason": None,
-                    "escalated_fields": [],
-                    "evidence": {
-                        k: v for k, v in attempt.evidence.items() if k not in _ESCALATION_MARKERS
-                    },
-                    "runner_id": None,
-                    "claimed_at": None,
-                    "lease_expires_at": None,
-                    "finished_at": None,
-                }
+        return self._requeue(attempt_id, attempt, confirm_resubmit=confirm_resubmit)
+
+    @staticmethod
+    def _check_resumable(
+        attempt_id: uuid.UUID, attempt: SubmissionAttempt, *, confirm_resubmit: bool
+    ) -> None:
+        if attempt.status is not SubmissionStatus.ESCALATED:
+            raise AttemptNotEscalated(attempt_id, attempt.status)
+        if attempt.may_have_been_submitted and not confirm_resubmit:
+            raise ResubmitConfirmationRequired(attempt_id)
+
+    def _requeue(
+        self, attempt_id: uuid.UUID, attempt: SubmissionAttempt, *, confirm_resubmit: bool
+    ) -> SubmissionAttempt:
+        """Put an escalated attempt back in the queue, atomically.
+
+        One locked read-check-write: it lands only if the row is still
+        escalated with exactly the evidence the resume guards were checked
+        on. If the row moved (a human abandoned or resumed it, a late runner
+        report changed its evidence), the guards are re-run on the fresh row
+        and the write is retried once. A row that newly says the form may
+        have been submitted is refused even with `confirm_resubmit`: the
+        human confirmed without knowing that.
+        """
+        for _ in range(2):
+            written = self._repo.update_if_status(
+                self._requeued(attempt),
+                allowed=frozenset({SubmissionStatus.ESCALATED}),
+                expected_evidence=attempt.evidence,
             )
+            if written is not None:
+                return written
+            seen = attempt
+            attempt = self._require(attempt_id)
+            self._check_resumable(attempt_id, attempt, confirm_resubmit=confirm_resubmit)
+            if attempt.may_have_been_submitted and not seen.may_have_been_submitted:
+                raise ResubmitConfirmationRequired(attempt_id)
+        raise AttemptNotEscalated(attempt_id, attempt.status)
+
+    @staticmethod
+    def _requeued(attempt: SubmissionAttempt) -> SubmissionAttempt:
+        return attempt.model_copy(
+            update={
+                "status": SubmissionStatus.QUEUED,
+                "escalation_reason": None,
+                "escalated_fields": [],
+                "evidence": {
+                    k: v for k, v in attempt.evidence.items() if k not in _ESCALATION_MARKERS
+                },
+                "runner_id": None,
+                "claimed_at": None,
+                "lease_expires_at": None,
+                "finished_at": None,
+            }
         )
 
     def abandon(self, attempt_id: uuid.UUID) -> SubmissionAttempt:

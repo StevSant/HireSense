@@ -117,14 +117,19 @@ class SubmissionRepositoryImpl(SqlRepository):
         return updated
 
     def update_if_status(
-        self, attempt: SubmissionAttempt, *, allowed: frozenset[SubmissionStatus]
+        self,
+        attempt: SubmissionAttempt,
+        *,
+        allowed: frozenset[SubmissionStatus],
+        expected_evidence: dict[str, Any] | None = None,
     ) -> SubmissionAttempt | None:
-        """Write `attempt` only if the stored row's status is still in `allowed`.
+        """Write `attempt` only if the stored row's status is still in `allowed`
+        (and, when given, its evidence still equals `expected_evidence`).
 
         The check and the write share one locked read, so a decision taken on
         an earlier read (resume an escalated attempt, escalate a leased one)
         cannot land on a row that a human or the sweep moved in between.
-        None when the status no longer allows it, or the row is gone.
+        None when the row no longer matches, or is gone.
         """
         with self._session_factory() as session:
             stmt = (
@@ -135,6 +140,8 @@ class SubmissionRepositoryImpl(SqlRepository):
             )
             row = session.scalars(stmt).first()
             if row is None:
+                return None
+            if expected_evidence is not None and dict(row.evidence or {}) != expected_evidence:
                 return None
             for column, value in _row_values(attempt).items():
                 setattr(row, column, value)

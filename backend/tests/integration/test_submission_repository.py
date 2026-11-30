@@ -286,3 +286,16 @@ def test_update_if_status_writes_only_from_an_allowed_status(repo):
 
     missing = escalate.model_copy(update={"id": uuid.uuid4()})
     assert repo.update_if_status(missing, allowed=leased) is None
+
+
+def test_update_if_status_can_also_require_unchanged_evidence(repo):
+    created = repo.create(_attempt(status=SubmissionStatus.ESCALATED, evidence={"a": 1}))
+    escalated = frozenset({SubmissionStatus.ESCALATED})
+    requeue = created.model_copy(update={"status": SubmissionStatus.QUEUED, "evidence": {}})
+
+    assert repo.update_if_status(requeue, allowed=escalated, expected_evidence={"a": 2}) is None
+    assert repo.get(created.id).status is SubmissionStatus.ESCALATED
+
+    written = repo.update_if_status(requeue, allowed=escalated, expected_evidence={"a": 1})
+    assert written.status is SubmissionStatus.QUEUED
+    assert written.evidence == {}

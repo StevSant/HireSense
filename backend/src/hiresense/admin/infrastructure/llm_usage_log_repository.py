@@ -1,9 +1,10 @@
 from __future__ import annotations
 
+import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import String, and_, cast, func, select
+from sqlalchemy import String, and_, cast, func, or_, select
 
 from hiresense.admin.domain import UsageBucket, UsageRecord, UsageTotals
 from hiresense.admin.infrastructure.llm_usage_log_model import LLMUsageLog
@@ -211,6 +212,44 @@ class LLMUsageLogRepository(SqlRepository):
         if conditions:
             stmt = stmt.where(and_(*conditions))
         stmt = stmt.order_by(_calls_order_by(sort)).limit(limit).offset(offset)
+        return self._select_all(stmt, _to_domain)
+
+    def list_after(
+        self,
+        *,
+        limit: int,
+        after: tuple[datetime, uuid.UUID] | None = None,
+        provider: str | None = None,
+        model: str | None = None,
+        feature_key: str | None = None,
+        since: datetime | None = None,
+    ) -> list[UsageRecord]:
+        """Keyset page ordered ``(created_at, id)`` descending.
+
+        Seeking past the last row's key (instead of OFFSET) keeps every batch
+        an index range scan, so walking the whole window stays linear and
+        each call only ever loads ``limit`` rows. ``id`` breaks ties between
+        rows written in the same instant so no row is skipped or repeated.
+        """
+        conditions = _calls_filters(
+            provider=provider,
+            model=model,
+            feature_key=feature_key,
+            since=since,
+            until=None,
+        )
+        if after is not None:
+            last_created, last_id = after
+            conditions.append(
+                or_(
+                    LLMUsageLog.created_at < last_created,
+                    and_(LLMUsageLog.created_at == last_created, LLMUsageLog.id < last_id),
+                )
+            )
+        stmt = select(LLMUsageLog)
+        if conditions:
+            stmt = stmt.where(and_(*conditions))
+        stmt = stmt.order_by(LLMUsageLog.created_at.desc(), LLMUsageLog.id.desc()).limit(limit)
         return self._select_all(stmt, _to_domain)
 
     def count_recent(

@@ -5,9 +5,12 @@ contents, so a challenge rendered into either is invisible to the DOM
 serializer. The driver can see both, so the loop asks it and ORs the answer in.
 """
 
-from hiresense.runner import AgentLoop
+from hiresense.runner import AgentLoop, serialize_dom
 
-_PAGE = "<html><head><title>Apply</title></head><body><p>form</p></body></html>"
+_PAGE = (
+    "<html><head><title>Apply</title></head><body>"
+    '<form><button id="go" type="submit">Apply</button></form></body></html>'
+)
 
 
 class _Driver:
@@ -49,6 +52,18 @@ class _Driver:
             raise RuntimeError("cdp gone")
         return self._challenge
 
+    async def describe_target(self, selector):
+        """Resolve against this fake's own HTML, the way the browser would."""
+        page = await self.html()
+        fields = serialize_dom(page, url="https://x.test/apply")["fields"]
+        matches = [f for f in fields if f["selector"] == selector]
+        if len(matches) != 1:
+            return {"count": len(matches), "label": None, "field_type": None}
+        return {"count": 1, "label": matches[0]["label"], "field_type": matches[0]["field_type"]}
+
+    async def control_detached(self, selector):
+        return True
+
     async def close(self):
         pass
 
@@ -81,14 +96,14 @@ async def test_driver_reported_challenge_reaches_the_server():
     """The HTML has no captcha marker at all; only the driver knows."""
     driver = _Driver(challenge=True)
     client = _Client([{"kind": "escalate", "reason": "captcha", "fields": []}])
-    await AgentLoop(client, driver, max_steps=3).run(_attempt())
+    await AgentLoop(client, driver, max_steps=3, submit_settle_ms=0).run(_attempt())
     assert client.observations[0]["captcha_detected"] is True
 
 
 async def test_clean_page_stays_clean():
     driver = _Driver(challenge=False)
     client = _Client([{"kind": "submit", "selector": "#go", "dry_run": True}])
-    await AgentLoop(client, driver, max_steps=3).run(_attempt())
+    await AgentLoop(client, driver, max_steps=3, submit_settle_ms=0).run(_attempt())
     assert client.observations[0]["captcha_detected"] is False
 
 
@@ -101,7 +116,7 @@ async def test_probe_failure_fails_closed():
     """
     driver = _Driver(boom=True)
     client = _Client([{"kind": "escalate", "reason": "unverified", "fields": []}])
-    await AgentLoop(client, driver, max_steps=3).run(_attempt())
+    await AgentLoop(client, driver, max_steps=3, submit_settle_ms=0).run(_attempt())
     assert client.observations[0]["captcha_detected"] is True
     assert client.completed is None
 
@@ -118,6 +133,6 @@ async def test_probe_is_skipped_when_the_html_already_shows_a_challenge():
 
     driver = _CaptchaHtmlDriver(challenge=False)
     client = _Client([{"kind": "escalate", "reason": "captcha", "fields": []}])
-    await AgentLoop(client, driver, max_steps=3).run(_attempt())
+    await AgentLoop(client, driver, max_steps=3, submit_settle_ms=0).run(_attempt())
     assert client.observations[0]["captcha_detected"] is True
     assert driver.probes == 0

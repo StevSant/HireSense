@@ -1,10 +1,20 @@
-from hiresense.runner import AgentLoop
+from hiresense.runner import AgentLoop, serialize_dom
 
-_BLANK_PAGE = "<html><head><title>Apply</title></head><body><p>form</p></body></html>"
+# Every selector the scripted actions below target, so the pre-action target
+# check finds each one exactly once with a matching label and type.
+_FORM_PAGE = (
+    "<html><head><title>Apply</title></head><body><form>"
+    '<label for="a">First name</label><input id="a" />'
+    '<label for="b">Last name</label><input id="b" />'
+    '<label for="cv">Resume</label><input id="cv" type="file" />'
+    '<button id="next" type="button">Next</button>'
+    '<button id="go" type="submit">Submit application</button>'
+    "</form></body></html>"
+)
 
 
 class _Driver:
-    def __init__(self, html=_BLANK_PAGE):
+    def __init__(self, html=_FORM_PAGE):
         self.page_html = html
         self.calls = []
 
@@ -34,6 +44,18 @@ class _Driver:
 
     async def challenge_present(self):
         return False
+
+    async def describe_target(self, selector):
+        """Resolve against this fake's own HTML, the way the browser would."""
+        page = await self.html()
+        fields = serialize_dom(page, url="https://x.test/apply")["fields"]
+        matches = [f for f in fields if f["selector"] == selector]
+        if len(matches) != 1:
+            return {"count": len(matches), "label": None, "field_type": None}
+        return {"count": 1, "label": matches[0]["label"], "field_type": matches[0]["field_type"]}
+
+    async def control_detached(self, selector):
+        return True
 
     async def close(self):
         self.calls.append(("close",))
@@ -71,7 +93,7 @@ def _attempt():
 async def test_dry_run_submit_never_clicks():
     driver = _Driver()
     client = _Client([{"kind": "submit", "selector": "#go", "dry_run": True}])
-    await AgentLoop(client, driver, max_steps=5).run(_attempt())
+    await AgentLoop(client, driver, max_steps=5, submit_settle_ms=0).run(_attempt())
     assert ("click", "#go") not in driver.calls
     assert client.completed[0] == "submitted"
     assert client.completed[1]["dry_run"] is True
@@ -81,7 +103,7 @@ async def test_dry_run_submit_never_clicks():
 async def test_live_submit_clicks_exactly_once():
     driver = _Driver()
     client = _Client([{"kind": "submit", "selector": "#go", "dry_run": False}])
-    await AgentLoop(client, driver, max_steps=5).run(_attempt())
+    await AgentLoop(client, driver, max_steps=5, submit_settle_ms=0).run(_attempt())
     assert driver.calls.count(("click", "#go")) == 1
     assert client.completed[1]["dry_run"] is False
 
@@ -89,7 +111,7 @@ async def test_live_submit_clicks_exactly_once():
 async def test_navigates_to_the_target_first():
     driver = _Driver()
     client = _Client([{"kind": "submit", "selector": "#go", "dry_run": True}])
-    await AgentLoop(client, driver, max_steps=5).run(_attempt())
+    await AgentLoop(client, driver, max_steps=5, submit_settle_ms=0).run(_attempt())
     assert driver.calls[0] == ("goto", "https://x.test/apply")
 
 
@@ -107,7 +129,7 @@ async def test_fill_action_types_every_field():
             {"kind": "submit", "selector": "#go", "dry_run": True},
         ]
     )
-    await AgentLoop(client, driver, max_steps=5).run(_attempt())
+    await AgentLoop(client, driver, max_steps=5, submit_settle_ms=0).run(_attempt())
     assert ("fill", "#a", "one") in driver.calls
     assert ("fill", "#b", "two") in driver.calls
 
@@ -120,14 +142,14 @@ async def test_upload_action_fetches_the_artifact_then_attaches_it():
             {"kind": "submit", "selector": "#go", "dry_run": True},
         ]
     )
-    await AgentLoop(client, driver, max_steps=5).run(_attempt())
+    await AgentLoop(client, driver, max_steps=5, submit_settle_ms=0).run(_attempt())
     assert ("upload", "#cv", "/tmp/cv.pdf") in driver.calls
 
 
 async def test_step_ceiling_terminates_a_looping_form():
     driver = _Driver()
     client = _Client([{"kind": "click", "selector": "#next"}] * 10)
-    await AgentLoop(client, driver, max_steps=3).run(_attempt())
+    await AgentLoop(client, driver, max_steps=3, submit_settle_ms=0).run(_attempt())
     assert driver.calls.count(("click", "#next")) == 3
     assert client.completed[0] == "failed"
     assert "ceiling" in client.completed[1]["reason"]
@@ -136,7 +158,7 @@ async def test_step_ceiling_terminates_a_looping_form():
 async def test_escalate_action_ends_the_loop_without_completing():
     driver = _Driver()
     client = _Client([{"kind": "escalate", "reason": "captcha", "fields": []}])
-    await AgentLoop(client, driver, max_steps=5).run(_attempt())
+    await AgentLoop(client, driver, max_steps=5, submit_settle_ms=0).run(_attempt())
     # The server already moved it to escalated; the runner must not overwrite that.
     assert client.completed is None
 
@@ -149,12 +171,12 @@ async def test_heartbeat_is_sent_between_steps():
             {"kind": "submit", "selector": "#go", "dry_run": True},
         ]
     )
-    await AgentLoop(client, driver, max_steps=5).run(_attempt())
+    await AgentLoop(client, driver, max_steps=5, submit_settle_ms=0).run(_attempt())
     assert client.heartbeats == 1
 
 
 async def test_observation_sent_to_the_server_is_sanitized():
     driver = _Driver("<html><body><script>alert(1)</script><p>hi</p></body></html>")
     client = _Client([{"kind": "submit", "selector": "#go", "dry_run": True}])
-    await AgentLoop(client, driver, max_steps=5).run(_attempt())
+    await AgentLoop(client, driver, max_steps=5, submit_settle_ms=0).run(_attempt())
     assert "alert(" not in client.observations[0]["page_text"]

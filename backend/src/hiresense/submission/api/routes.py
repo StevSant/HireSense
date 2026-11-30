@@ -18,6 +18,7 @@ from hiresense.submission.api.schemas import (
 )
 from hiresense.submission.domain import (
     AgentContext,
+    ResubmitConfirmationRequired,
     SubmissionAttempt,
     SubmissionEvent,
     SubmissionStatus,
@@ -126,7 +127,11 @@ async def resume(
 ) -> SubmissionAttempt:
     """Supply the answers the agent could not ground, and re-queue the attempt."""
     try:
-        return await provider.get_service().resume(attempt_id, body.answers)
+        return await provider.get_service().resume(
+            attempt_id, body.answers, confirm_resubmit=body.confirm_resubmit
+        )
+    except ResubmitConfirmationRequired as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 

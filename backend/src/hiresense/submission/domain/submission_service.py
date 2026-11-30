@@ -19,6 +19,9 @@ from hiresense.submission.domain.answer_source import AnswerSource
 from hiresense.submission.domain.page_observation import PageObservation
 from hiresense.submission.domain.ports.answer_bank_port import AnswerBankPort
 from hiresense.submission.domain.ports.submission_repository import SubmissionRepository
+from hiresense.submission.domain.resubmit_confirmation_required import (
+    ResubmitConfirmationRequired,
+)
 from hiresense.submission.domain.submission_attempt import SubmissionAttempt
 from hiresense.submission.domain.submission_event import SubmissionEvent
 from hiresense.submission.domain.submission_event_kind import SubmissionEventKind
@@ -43,6 +46,20 @@ _PII_KEYS = frozenset(
         "portfolio_url",
     }
 )
+
+
+# Evidence key the runner sets when it escalates AFTER clicking a live submit
+# control. Part of the runner wire contract (see runner.agent_loop).
+_SUBMIT_CLICKED_KEY = "submit_clicked"
+
+# Evidence key the server stamps on escalations reported by the runner itself
+# (`complete(status=ESCALATED)`), as opposed to ones the form agent raised.
+_ESCALATED_BY_KEY = "escalated_by"
+_RUNNER = "runner"
+
+# Markers describing the escalation being resumed; dropped on resume so a later
+# escalation of the same attempt is not judged by a stale one.
+_ESCALATION_MARKERS = (_SUBMIT_CLICKED_KEY, _ESCALATED_BY_KEY)
 
 
 def _utcnow() -> datetime:
@@ -241,24 +258,59 @@ class SubmissionService:
         evidence: dict[str, Any] | None = None,
     ) -> SubmissionAttempt:
         attempt = self._require(attempt_id)
-        return self._repo.update(
-            attempt.model_copy(
-                update={
-                    "status": status,
-                    "evidence": dict(evidence or {}),
-                    "finished_at": self._clock(),
-                    "lease_expires_at": None,
-                }
+        evidence = dict(evidence or {})
+        update: dict[str, Any] = {
+            "status": status,
+            "evidence": evidence,
+            "finished_at": self._clock(),
+            "lease_expires_at": None,
+        }
+        if status is SubmissionStatus.ESCALATED:
+            # The runner escalates on its own when it cannot prove a selector
+            # still points at the field it observed, or cannot confirm a live
+            # submit landed. Surface its reason the same way a server-side
+            # escalation is surfaced -- in the review queue and on the audit
+            # tape -- rather than leaving an unexplained row.
+            fields = evidence.get("fields")
+            escalation = EscalateAction(
+                reason=str(evidence.get("reason") or "The runner escalated this attempt"),
+                fields=[str(f) for f in fields] if isinstance(fields, list) else [],
             )
-        )
+            self._record(attempt_id, escalation)
+            evidence[_ESCALATED_BY_KEY] = _RUNNER
+            update["escalation_reason"] = escalation.reason
+            # The runner's "fields" are CSS selectors, not questions. Listing
+            # them as escalated fields would show `button:nth-of-type(1)` as a
+            # question in the review queue and write the human's reply to the
+            # answer bank keyed by that selector. The selector stays on the
+            # audit tape and in the evidence.
+            update["escalated_fields"] = []
+        return self._repo.update(attempt.model_copy(update=update))
 
-    async def resume(self, attempt_id: uuid.UUID, answers: dict[str, str]) -> SubmissionAttempt:
+    async def resume(
+        self,
+        attempt_id: uuid.UUID,
+        answers: dict[str, str],
+        *,
+        confirm_resubmit: bool = False,
+    ) -> SubmissionAttempt:
         """Take the human's answers, teach them to the answer bank, re-queue.
 
         The write-back is the point: the same question must not escalate twice.
+        It is skipped for runner-reported escalations, which ask no question.
+
+        An attempt that escalated after a live submit click may already be with
+        the employer, and re-queuing it fills and submits the form again. That
+        is refused with ResubmitConfirmationRequired unless `confirm_resubmit`
+        says a human checked and wants it sent again.
         """
         attempt = self._require(attempt_id)
-        pairs = [(q, a) for q, a in answers.items() if a and a.strip()]
+        if attempt.evidence.get(_SUBMIT_CLICKED_KEY) and not confirm_resubmit:
+            raise ResubmitConfirmationRequired(attempt_id)
+        if attempt.evidence.get(_ESCALATED_BY_KEY) == _RUNNER:
+            pairs: list[tuple[str, str]] = []
+        else:
+            pairs = [(q, a) for q, a in answers.items() if a and a.strip()]
         if pairs:
             try:
                 await self._bank.remember(pairs)
@@ -270,6 +322,9 @@ class SubmissionService:
                     "status": SubmissionStatus.QUEUED,
                     "escalation_reason": None,
                     "escalated_fields": [],
+                    "evidence": {
+                        k: v for k, v in attempt.evidence.items() if k not in _ESCALATION_MARKERS
+                    },
                     "runner_id": None,
                     "claimed_at": None,
                     "lease_expires_at": None,

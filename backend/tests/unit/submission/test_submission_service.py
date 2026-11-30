@@ -9,6 +9,7 @@ from hiresense.submission.domain import (
     FieldAnswer,
     FillFieldsAction,
     SubmissionService,
+    ResubmitConfirmationRequired,
     SubmissionStatus,
     SubmitAction,
 )
@@ -235,3 +236,95 @@ def test_complete_records_evidence():
     )
     assert done.status is SubmissionStatus.SUBMITTED
     assert done.evidence["final_url"] == "https://x.test/thanks"
+
+
+def test_runner_escalation_reaches_the_review_queue_and_the_audit_tape():
+    """The runner escalates on its own when a selector fails its target check.
+    That reason must surface like a server-side escalation, not as a bare row."""
+    repo = _Repo()
+    svc = _svc(repo=repo)
+    attempt = _enqueue(svc)
+    done = svc.complete(
+        attempt.id,
+        status=SubmissionStatus.ESCALATED,
+        evidence={"reason": "Selector '#go' resolves to 0 elements", "fields": ["#go"]},
+    )
+    assert done.status is SubmissionStatus.ESCALATED
+    assert done.escalation_reason == "Selector '#go' resolves to 0 elements"
+    # A selector is not a question: it stays on the tape, not in the review queue.
+    assert done.escalated_fields == []
+    assert repo.events[-1].payload["reason"] == done.escalation_reason
+    assert repo.events[-1].payload["fields"] == ["#go"]
+
+
+def test_runner_escalation_without_a_reason_still_explains_itself():
+    svc = _svc()
+    attempt = _enqueue(svc)
+    done = svc.complete(attempt.id, status=SubmissionStatus.ESCALATED, evidence={"fields": "x"})
+    assert done.escalation_reason
+    assert done.escalated_fields == []
+
+
+async def test_resume_after_a_runner_escalation_does_not_teach_the_answer_bank():
+    """A reply to a runner escalation is not an answer to a screening question."""
+    repo, bank = _Repo(), _Bank()
+    svc = _svc(repo, bank=bank)
+    attempt = _enqueue(svc)
+    svc.complete(
+        attempt.id,
+        status=SubmissionStatus.ESCALATED,
+        evidence={"reason": "Selector mismatch", "fields": ["button:nth-of-type(1)"]},
+    )
+    resumed = await svc.resume(attempt.id, {"button:nth-of-type(1)": "yes"})
+    assert resumed.status is SubmissionStatus.QUEUED
+    assert bank.remembered == []
+    # The marker does not outlive the escalation it describes.
+    assert "escalated_by" not in resumed.evidence
+
+
+def _escalate_after_submit(svc, attempt):
+    return svc.complete(
+        attempt.id,
+        status=SubmissionStatus.ESCALATED,
+        evidence={
+            "reason": "Submit was clicked but the form did not leave the page",
+            "fields": ["#go"],
+            "submit_clicked": True,
+            "dry_run": False,
+        },
+    )
+
+
+async def test_resume_after_a_live_submit_click_is_refused_without_confirmation():
+    repo = _Repo()
+    svc = _svc(repo)
+    attempt = _enqueue(svc)
+    _escalate_after_submit(svc, attempt)
+    with pytest.raises(ResubmitConfirmationRequired):
+        await svc.resume(attempt.id, {})
+    # Refused means untouched: still escalated, not back in the queue.
+    assert repo.get(attempt.id).status is SubmissionStatus.ESCALATED
+
+
+async def test_resume_after_a_live_submit_click_requeues_when_confirmed():
+    repo = _Repo()
+    svc = _svc(repo)
+    attempt = _enqueue(svc)
+    _escalate_after_submit(svc, attempt)
+    resumed = await svc.resume(attempt.id, {}, confirm_resubmit=True)
+    assert resumed.status is SubmissionStatus.QUEUED
+    # The flag is cleared so a later, pre-submit escalation is not blocked by it.
+    assert "submit_clicked" not in resumed.evidence
+    assert resumed.evidence["reason"].startswith("Submit was clicked")
+
+
+async def test_resume_of_a_pre_submit_runner_escalation_needs_no_confirmation():
+    svc = _svc()
+    attempt = _enqueue(svc)
+    svc.complete(
+        attempt.id,
+        status=SubmissionStatus.ESCALATED,
+        evidence={"reason": "Selector '#go' resolves to 0 elements", "fields": ["#go"]},
+    )
+    resumed = await svc.resume(attempt.id, {})
+    assert resumed.status is SubmissionStatus.QUEUED

@@ -18,7 +18,15 @@ export interface SubmissionAttempt {
 }
 
 export type SubmissionEventKind =
-  'navigate' | 'fill' | 'click' | 'done' | 'upload' | 'llm_decision' | 'escalate' | 'submit' | 'error';
+  | 'navigate'
+  | 'fill'
+  | 'click'
+  | 'done'
+  | 'upload'
+  | 'llm_decision'
+  | 'escalate'
+  | 'submit'
+  | 'error';
 
 export interface SubmissionEvent {
   id: string;

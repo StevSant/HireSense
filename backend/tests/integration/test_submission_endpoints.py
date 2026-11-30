@@ -162,6 +162,34 @@ async def test_escalated_attempts_are_listable_and_resumable(harness):
     assert bank.remembered == [("Desired salary", "70000 EUR")]
 
 
+async def test_resume_after_a_live_submit_click_needs_confirmation(harness):
+    build, _, bank = harness
+    app, _ = build()
+    async with _client(app) as client:
+        created = await client.post("/submission/enqueue", json=_enqueue_body())
+        attempt_id = created.json()["id"]
+        await client.post(
+            f"/submission/attempts/{attempt_id}/complete",
+            json={
+                "status": "escalated",
+                "evidence": {"reason": "unconfirmed", "fields": ["#go"], "submit_clicked": True},
+            },
+        )
+        refused = await client.post(
+            f"/submission/attempts/{attempt_id}/resume", json={"answers": {"#go": "x"}}
+        )
+        confirmed = await client.post(
+            f"/submission/attempts/{attempt_id}/resume",
+            json={"answers": {"#go": "x"}, "confirm_resubmit": True},
+        )
+    assert refused.status_code == 409
+    assert "already clicked" in refused.json()["detail"]
+    assert confirmed.status_code == 200
+    assert confirmed.json()["status"] == SubmissionStatus.QUEUED.value
+    # A runner escalation asks no question, so nothing reaches the answer bank.
+    assert bank.remembered == []
+
+
 async def test_audit_tape_is_readable(harness):
     build, _, _ = harness
     app, _ = build()

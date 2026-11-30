@@ -24,6 +24,9 @@ class CompleteRequest(BaseModel):
 
 class ResumeRequest(BaseModel):
     answers: dict[str, str] = Field(default_factory=dict)
+    # Required to resume an attempt that escalated AFTER submit was clicked:
+    # the application may already have been sent, and resuming submits again.
+    confirm_resubmit: bool = False
 
 
 class EnqueueRequest(BaseModel):

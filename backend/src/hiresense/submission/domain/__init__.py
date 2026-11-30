@@ -19,6 +19,9 @@ from hiresense.submission.domain.form_answer_prompt import (
 from hiresense.submission.domain.form_field import FormField
 from hiresense.submission.domain.grounding import enforce_grounding
 from hiresense.submission.domain.page_observation import PageObservation
+from hiresense.submission.domain.resubmit_confirmation_required import (
+    ResubmitConfirmationRequired,
+)
 from hiresense.submission.domain.submission_attempt import SubmissionAttempt
 from hiresense.submission.domain.submission_event import SubmissionEvent
 from hiresense.submission.domain.submission_service import SubmissionService
@@ -41,6 +44,7 @@ __all__ = [
     "enforce_grounding",
     "NavigateAction",
     "PageObservation",
+    "ResubmitConfirmationRequired",
     "SubmissionAttempt",
     "SubmissionEvent",
     "SubmissionEventKind",

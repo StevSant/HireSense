@@ -4,18 +4,19 @@ import { ApiClient, API_ROUTES } from '@core/api';
 import { CreateApplicationRequest } from '@core/contracts/create-application-request.model';
 import { BatchEvaluationResponse } from '@core/contracts/batch-evaluation-response.model';
 import { TrackedApplication } from '@core/contracts/tracked-application.model';
+import { Page } from '@core/contracts/page.model';
 import { UpdateApplicationRequest } from '@core/contracts/update-application-request.model';
 
 @Injectable({ providedIn: 'root' })
 export class TrackingService {
   constructor(private api: ApiClient) {}
 
-  list(status?: string): Observable<TrackedApplication[]> {
+  list(status?: string): Observable<Page<TrackedApplication>> {
     const params: Record<string, string> = {};
     if (status) {
       params['status'] = status;
     }
-    return this.api.get<TrackedApplication[]>(API_ROUTES.tracking.root(), { params });
+    return this.api.get<Page<TrackedApplication>>(API_ROUTES.tracking.root(), { params });
   }
 
   create(body: CreateApplicationRequest): Observable<TrackedApplication> {

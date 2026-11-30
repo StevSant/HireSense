@@ -76,7 +76,14 @@ function demoResponse(method: string, path: string): unknown | undefined {
     return demoJobs.find((job) => job.id === jobId);
   }
   if (method === 'GET' && path === '/api/applications') {
-    return demoApplications;
+    // Same Page envelope the real list endpoint returns.
+    return {
+      items: demoApplications,
+      total: demoApplications.length,
+      limit: demoApplications.length,
+      offset: 0,
+      total_pages: 1,
+    };
   }
   if (method === 'GET' && path === '/api/applications/demo-app-1') {
     return demoApplication;

@@ -224,6 +224,8 @@ class AgentLoop:
         if not dry_run:
             pre_click_url = await self._driver.url()
             form_selectors = [s for s in observed if s and s != selector]
+            if not await self._record_submit_intent(attempt_id, selector):
+                return
             await self._driver.click(selector)
             doubt = await self._post_submit_doubt(selector, pre_click_url, form_selectors)
 
@@ -239,6 +241,27 @@ class AgentLoop:
             await self._client.complete(attempt_id, "escalated", evidence)
             return
         await self._client.complete(attempt_id, "submitted", evidence)
+
+    async def _record_submit_intent(self, attempt_id: str, selector: str) -> bool:
+        """Tell the server a live submit click is next. True once it confirmed.
+
+        The checkpoint is what keeps a crash between the click and `/complete`
+        from submitting the application twice: the server escalates an expired
+        lease that carries it instead of handing the attempt to another runner.
+        So no confirmation, no click. The run stops WITHOUT completing the
+        attempt: a refusal (409) means the attempt is no longer this runner's
+        to report on, and on any other failure the lease sweep decides --
+        re-queue if the checkpoint never landed, escalate if it did.
+        """
+        try:
+            await self._client.submit_intent(attempt_id, selector)
+        except Exception:  # noqa: BLE001 - unconfirmed means do not click
+            logger.exception(
+                "runner: could not record the submit checkpoint for %s; not clicking submit",
+                attempt_id,
+            )
+            return False
+        return True
 
     async def _post_submit_doubt(
         self, selector: str, pre_click_url: str, form_selectors: list[str]

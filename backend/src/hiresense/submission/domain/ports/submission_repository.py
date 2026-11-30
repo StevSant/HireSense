@@ -31,7 +31,23 @@ class SubmissionRepository(Protocol):
         self, runner_id: str, capacity: int, lease_seconds: int, now: datetime
     ) -> list[SubmissionAttempt]: ...
 
-    def expire_leases(self, now: datetime, max_attempts: int) -> int: ...
+    def expire_leases(self, now: datetime, max_attempts: int) -> int:
+        """Re-queue (or fail) expired leases. Never touches an attempt that
+        carries the submit checkpoint."""
+        ...
+
+    def record_submit_intent(
+        self, attempt_id: uuid.UUID, *, now: datetime, lease_expires_at: datetime
+    ) -> SubmissionAttempt | None:
+        """Atomically stamp the submit checkpoint and renew the lease, only if
+        the attempt is claimed or in progress and its lease has not expired.
+        None when that does not hold (or the attempt does not exist)."""
+        ...
+
+    def escalate_expired_submits(self, now: datetime, *, reason: str) -> list[SubmissionAttempt]:
+        """Escalate every expired lease that carries the submit checkpoint,
+        marking it `submit_clicked`. Returns the escalated attempts."""
+        ...
 
     def append_event(self, event: SubmissionEvent) -> SubmissionEvent: ...
 

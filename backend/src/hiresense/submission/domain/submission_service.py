@@ -18,6 +18,7 @@ from hiresense.submission.domain.agent_action import (
 )
 from hiresense.submission.domain.agent_context import AgentContext
 from hiresense.submission.domain.answer_source import AnswerSource
+from hiresense.submission.domain.attempt_not_leased import AttemptNotLeased
 from hiresense.submission.domain.mechanical_event_kinds import MECHANICAL_EVENT_KINDS
 from hiresense.submission.domain.page_observation import PageObservation
 from hiresense.submission.domain.ports.answer_bank_port import AnswerBankPort
@@ -29,6 +30,8 @@ from hiresense.submission.domain.submission_attempt import SubmissionAttempt
 from hiresense.submission.domain.submission_event import SubmissionEvent
 from hiresense.submission.domain.submission_event_kind import SubmissionEventKind
 from hiresense.submission.domain.submission_status import SubmissionStatus
+from hiresense.submission.domain.submit_clicked_key import SUBMIT_CLICKED_KEY
+from hiresense.submission.domain.submit_intent_key import SUBMIT_INTENT_KEY
 
 logger = logging.getLogger(__name__)
 
@@ -51,18 +54,26 @@ _PII_KEYS = frozenset(
 )
 
 
-# Evidence key the runner sets when it escalates AFTER clicking a live submit
-# control. Part of the runner wire contract (see runner.agent_loop).
-_SUBMIT_CLICKED_KEY = "submit_clicked"
-
 # Evidence key the server stamps on escalations reported by the runner itself
 # (`complete(status=ESCALATED)`), as opposed to ones the form agent raised.
 _ESCALATED_BY_KEY = "escalated_by"
 _RUNNER = "runner"
 
 # Markers describing the escalation being resumed; dropped on resume so a later
-# escalation of the same attempt is not judged by a stale one.
-_ESCALATION_MARKERS = (_SUBMIT_CLICKED_KEY, _ESCALATED_BY_KEY)
+# escalation of the same attempt is not judged by a stale one. The submit
+# checkpoint goes too: a confirmed re-submit starts a fresh run.
+_ESCALATION_MARKERS = (SUBMIT_CLICKED_KEY, _ESCALATED_BY_KEY, SUBMIT_INTENT_KEY)
+
+# Why the lease sweep escalated an attempt whose runner died after its submit
+# checkpoint. The click may or may not have happened, and may or may not have
+# reached the employer; only the employer's site can say.
+_RUNNER_LOST_AFTER_SUBMIT_REASON = (
+    "The runner stopped responding right before or after clicking submit on the "
+    "employer's form, so the application may already have been sent. Check the "
+    "employer's site before doing anything else: if it went through, mark the "
+    "application applied; if not, apply manually or choose Don't apply. Resuming "
+    "fills and submits the form again."
+)
 
 
 def _utcnow() -> datetime:
@@ -167,6 +178,37 @@ class SubmissionService:
             )
         )
 
+    def record_submit_intent(self, attempt_id: uuid.UUID, *, selector: str) -> SubmissionAttempt:
+        """The submit checkpoint: the runner is about to click a LIVE submit.
+
+        Written before the click so the server knows about it even if the
+        runner dies before `/complete`. From here on, an expired lease means
+        "the application may have been sent", and the sweep escalates the
+        attempt instead of re-queuing it (see `sweep_expired`). Also renews the
+        lease, so the post-submit confirmation window is not mistaken for a
+        dead runner.
+
+        Refused with AttemptNotLeased when no live lease holds the attempt: the
+        runner must not click then. The check and the write are one atomic
+        repository call, so a concurrent sweep cannot re-queue the attempt
+        between them.
+        """
+        now = self._clock()
+        attempt = self._repo.record_submit_intent(
+            attempt_id,
+            now=now,
+            lease_expires_at=now + timedelta(seconds=self._lease_seconds),
+        )
+        if attempt is None:
+            self._require(attempt_id)
+            raise AttemptNotLeased(attempt_id)
+        self._append(
+            attempt_id,
+            SubmissionEventKind.SUBMIT,
+            {"checkpoint": SUBMIT_INTENT_KEY, "selector": selector, "dry_run": False},
+        )
+        return attempt
+
     # --- the agent loop ----------------------------------------------------
 
     async def observe(
@@ -196,20 +238,42 @@ class SubmissionService:
                     update={
                         "status": SubmissionStatus.ESCALATED,
                         "escalation_reason": action.reason,
-                        "escalated_fields": list(action.fields),
+                        "escalated_fields": self._questions(action.fields, observation),
                         "finished_at": self._clock(),
                     }
                 ),
             )
-            if self._notifier is not None:
-                try:
-                    await self._notifier.notify_submission_escalations([escalated])
-                except Exception:  # noqa: BLE001 - notification is best-effort
-                    logger.exception("submission: escalation notification failed")
+            await self._notify_escalations([escalated])
         return action
+
+    @staticmethod
+    def _questions(fields: list[str], observation: PageObservation | None) -> list[str]:
+        """The questions a human must answer, never the selectors behind them.
+
+        The form agent names the fields it could not answer by selector. The
+        review queue shows `escalated_fields` as questions and `resume` writes
+        the human's replies to the screening-answer bank keyed by them, so a
+        selector here would land in the bank as a "question" no form ever asks.
+        Each observed selector is replaced by that field's label; one with no
+        label has no question to key an answer on and is dropped (the reason
+        and the audit tape still name it). Entries that are not observed
+        selectors are already questions and are kept.
+        """
+        labels = {f.selector: f.label for f in observation.fields} if observation else {}
+        questions: list[str] = []
+        for field in fields:
+            question = " ".join(labels.get(field, field).split())
+            if question and question not in questions:
+                questions.append(question)
+        return questions
 
     def _record(self, attempt_id: uuid.UUID, action: AgentAction) -> None:
         kind, payload = self._describe(action)
+        self._append(attempt_id, kind, payload)
+
+    def _append(
+        self, attempt_id: uuid.UUID, kind: SubmissionEventKind, payload: dict[str, Any]
+    ) -> None:
         self._repo.append_event(
             SubmissionEvent(
                 attempt_id=attempt_id,
@@ -270,6 +334,14 @@ class SubmissionService:
     ) -> SubmissionAttempt:
         attempt = self._require(attempt_id)
         evidence = dict(evidence or {})
+        checkpoint = attempt.evidence.get(SUBMIT_INTENT_KEY)
+        if checkpoint:
+            # Keep the checkpoint on the record, and never let an outcome other
+            # than "submitted" drop the fact that a live click was attempted:
+            # the resume guard must still see it.
+            evidence[SUBMIT_INTENT_KEY] = checkpoint
+            if status is not SubmissionStatus.SUBMITTED:
+                evidence[SUBMIT_CLICKED_KEY] = True
         update: dict[str, Any] = {
             "status": status,
             "evidence": evidence,
@@ -298,6 +370,27 @@ class SubmissionService:
             update["escalated_fields"] = []
         completed = self._repo.update(attempt.model_copy(update=update))
         self._prune_mechanical_events()
+        return completed
+
+    async def report_outcome(
+        self,
+        attempt_id: uuid.UUID,
+        *,
+        status: SubmissionStatus,
+        evidence: dict[str, Any] | None = None,
+    ) -> SubmissionAttempt:
+        """The runner's `/complete`: `complete`, then notify on an escalation.
+
+        `complete` stays synchronous for its callers; the notifier is async, so
+        the runner-facing entry point is this one. A runner escalation (target
+        mismatch, unconfirmed submit) needs a human exactly like one the form
+        agent raises, so it pings the candidate the same way.
+        """
+        completed = await asyncio.to_thread(
+            self.complete, attempt_id, status=status, evidence=evidence
+        )
+        if completed.status is SubmissionStatus.ESCALATED:
+            await self._notify_escalations([completed])
         return completed
 
     def _prune_mechanical_events(self) -> int:
@@ -337,7 +430,7 @@ class SubmissionService:
         says a human checked and wants it sent again.
         """
         attempt = self._require(attempt_id)
-        if attempt.evidence.get(_SUBMIT_CLICKED_KEY) and not confirm_resubmit:
+        if attempt.evidence.get(SUBMIT_CLICKED_KEY) and not confirm_resubmit:
             raise ResubmitConfirmationRequired(attempt_id)
         if attempt.evidence.get(_ESCALATED_BY_KEY) == _RUNNER:
             pairs: list[tuple[str, str]] = []
@@ -377,8 +470,49 @@ class SubmissionService:
             )
         )
 
-    def sweep_expired(self) -> int:
-        return self._repo.expire_leases(self._clock(), self._max_attempts)
+    async def sweep_expired(self) -> int:
+        """Reclaim the leases of runners that stopped responding.
+
+        An attempt whose runner recorded the submit checkpoint is ESCALATED, not
+        re-queued: the click may already have reached the employer, and a second
+        runner would submit the application again. It carries
+        `submit_clicked: true`, so `resume` refuses it without confirmation, and
+        it notifies the candidate like any other escalation. Every other expired
+        lease returns to the queue (or fails once its retries are spent).
+
+        Returns how many leases were reclaimed.
+        """
+        escalated, requeued = await asyncio.to_thread(self._sweep)
+        await self._notify_escalations(escalated)
+        return len(escalated) + requeued
+
+    def _sweep(self) -> tuple[list[SubmissionAttempt], int]:
+        now = self._clock()
+        escalated = self._repo.escalate_expired_submits(
+            now, reason=_RUNNER_LOST_AFTER_SUBMIT_REASON
+        )
+        for attempt in escalated:
+            if attempt.id is None:  # pragma: no cover - persisted rows always have one
+                continue
+            self._record(attempt.id, EscalateAction(reason=_RUNNER_LOST_AFTER_SUBMIT_REASON))
+            logger.warning(
+                "submission: runner lost after the submit checkpoint of %s; escalated",
+                attempt.id,
+            )
+        # The repository also refuses to re-queue a checkpointed attempt, so an
+        # attempt whose lease expired between these two calls is left for the
+        # next sweep rather than handed to another runner.
+        requeued = self._repo.expire_leases(now, self._max_attempts)
+        return escalated, requeued
+
+    async def _notify_escalations(self, attempts: list[SubmissionAttempt]) -> None:
+        """Tell the candidate a human is needed. Best-effort, never raises."""
+        if not attempts or self._notifier is None:
+            return
+        try:
+            await self._notifier.notify_submission_escalations(attempts)
+        except Exception:  # noqa: BLE001 - notification is best-effort
+            logger.exception("submission: escalation notification failed")
 
     def _require(self, attempt_id: uuid.UUID) -> SubmissionAttempt:
         attempt = self._repo.get(attempt_id)

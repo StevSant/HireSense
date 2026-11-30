@@ -22,6 +22,13 @@ class CompleteRequest(BaseModel):
     evidence: dict[str, Any] = Field(default_factory=dict)
 
 
+class SubmitIntentRequest(BaseModel):
+    # The submit control the runner is about to click, for the audit tape. Not
+    # length-capped: observed selectors are not either, and a positional CSS
+    # path can be long; a 422 here would block a legitimate submit.
+    selector: str = Field(min_length=1)
+
+
 class ResumeRequest(BaseModel):
     answers: dict[str, str] = Field(default_factory=dict)
     # Required to resume an attempt that escalated AFTER submit was clicked:

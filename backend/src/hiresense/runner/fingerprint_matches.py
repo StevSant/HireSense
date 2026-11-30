@@ -25,9 +25,18 @@ def fingerprint_matches(
     label at that cap only has to be a prefix of the live one.
 
     Known limit: when BOTH labels are empty, only the field type is compared,
-    so a swap between two unlabelled inputs of the same type passes. There is
-    nothing else stable to compare; the serializer's structural `_css_path`
-    selectors are what make such a swap unlikely in practice.
+    so a swap between two unlabelled inputs of the same type passes. Comparing
+    `name`/`id` as well would add nothing (#270): `name` is already the last
+    label fallback on both sides, so an empty label means the field has no
+    `name`, or carries an empty `<label>` and was selected by its `id`/`name`;
+    and whenever a field has an `id` or `name`, the serializer's selector is
+    built from it (`#id`, `tag[name=...]`), so the live match carries the same
+    value by construction. Only a field with neither gets a positional
+    `_css_path` selector, and the structural path is what makes a swap there
+    unlikely in practice. The one thing an id comparison could still catch is
+    such a field gaining an `id` after serialization -- which is also what a
+    framework assigning generated ids on hydration looks like, so it would
+    escalate healthy pages rather than catch swaps.
     """
     if normalize_field_type(live_type) != expected_type:
         return False

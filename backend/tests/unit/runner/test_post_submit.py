@@ -96,15 +96,26 @@ class _Driver:
 
 
 class _Client:
-    def __init__(self, actions):
+    def __init__(self, actions, *, log=None, intent_error=None):
         self.actions = list(actions)
         self.completed = None
+        self.intents = []
+        # Shared with the driver's `calls`, so tests can assert the checkpoint
+        # is recorded BEFORE the click.
+        self.log = log if log is not None else []
+        self.intent_error = intent_error
 
     async def observe(self, attempt_id, observation):
         return self.actions.pop(0)
 
     async def heartbeat(self, attempt_id):
         pass
+
+    async def submit_intent(self, attempt_id, selector):
+        if self.intent_error is not None:
+            raise self.intent_error
+        self.intents.append(selector)
+        self.log.append(("submit_intent", selector))
 
     async def complete(self, attempt_id, status, evidence):
         self.completed = (status, evidence)
@@ -117,8 +128,12 @@ def _attempt():
     return {"id": "a1", "application_id": "app-1", "target_url": "https://x.test/apply"}
 
 
-async def _submit(driver, *, dry_run=False):
-    client = _Client([{"kind": "submit", "selector": "#go", "dry_run": dry_run}])
+async def _submit(driver, *, dry_run=False, intent_error=None):
+    client = _Client(
+        [{"kind": "submit", "selector": "#go", "dry_run": dry_run}],
+        log=driver.calls,
+        intent_error=intent_error,
+    )
     await AgentLoop(client, driver, max_steps=3, submit_settle_ms=0).run(_attempt())
     return client
 
@@ -204,3 +219,29 @@ async def test_dry_run_neither_clicks_nor_waits_for_confirmation():
     assert driver.calls == []
     assert client.completed[0] == "submitted"
     assert client.completed[1]["dry_run"] is True
+
+
+async def test_live_submit_records_the_checkpoint_before_clicking():
+    """#269: the server must know about the click before it happens, so a crash
+    between the click and /complete cannot re-queue the attempt."""
+    driver = _Driver()
+    client = await _submit(driver)
+    assert client.intents == ["#go"]
+    assert driver.calls[:2] == [("submit_intent", "#go"), ("click", "#go")]
+
+
+async def test_dry_run_never_records_the_checkpoint():
+    driver = _Driver()
+    client = await _submit(driver, dry_run=True)
+    assert client.intents == []
+    assert ("submit_intent", "#go") not in driver.calls
+
+
+async def test_unconfirmed_checkpoint_means_no_click_and_no_report():
+    """No checkpoint, no click. The run also does not complete the attempt: a
+    refusal means it is no longer this runner's, and otherwise the lease sweep
+    decides from what the server recorded."""
+    driver = _Driver()
+    client = await _submit(driver, intent_error=RuntimeError("not leased"))
+    assert ("click", "#go") not in driver.calls
+    assert client.completed is None

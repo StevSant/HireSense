@@ -1,14 +1,20 @@
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
 from hiresense.submission.domain import (
+    SUBMIT_CLICKED_KEY,
+    SUBMIT_INTENT_KEY,
     AnswerSource,
+    AttemptNotLeased,
     EscalateAction,
     FieldAnswer,
     FillFieldsAction,
+    FormField,
+    PageObservation,
     ResubmitConfirmationRequired,
+    SubmissionEventKind,
     SubmissionService,
     SubmissionStatus,
     SubmitAction,
@@ -55,6 +61,25 @@ class _Repo:
     def expire_leases(self, now, max_attempts):
         return 0
 
+    def escalate_expired_submits(self, now, *, reason):
+        return []
+
+    def record_submit_intent(self, attempt_id, *, now, lease_expires_at):
+        attempt = self.rows.get(attempt_id)
+        leased = (SubmissionStatus.CLAIMED, SubmissionStatus.IN_PROGRESS)
+        if attempt is None or attempt.status not in leased:
+            return None
+        if attempt.lease_expires_at is None or attempt.lease_expires_at < now:
+            return None
+        stamped = attempt.model_copy(
+            update={
+                "evidence": {**attempt.evidence, "submit_intent_at": now.isoformat()},
+                "lease_expires_at": lease_expires_at,
+            }
+        )
+        self.rows[attempt_id] = stamped
+        return stamped
+
     def lease(self, runner_id, capacity, lease_seconds, now):
         return []
 
@@ -78,7 +103,7 @@ class _Bank:
         self.remembered.extend(answers)
 
 
-def _svc(repo=None, agent=None, bank=None, daily_cap=10):
+def _svc(repo=None, agent=None, bank=None, daily_cap=10, notifier=None):
     return SubmissionService(
         repo or _Repo(),
         agent or _Agent(),
@@ -86,7 +111,20 @@ def _svc(repo=None, agent=None, bank=None, daily_cap=10):
         daily_cap=daily_cap,
         lease_seconds=300,
         max_attempts=2,
+        notifier=notifier,
     )
+
+
+class _Notifier:
+    def __init__(self, boom=False):
+        self.sent = []
+        self.boom = boom
+
+    async def notify_submission_escalations(self, attempts):
+        if self.boom:
+            raise RuntimeError("smtp down")
+        self.sent.append(list(attempts))
+        return True
 
 
 def _enqueue(svc, application_id=None):
@@ -328,3 +366,157 @@ async def test_resume_of_a_pre_submit_runner_escalation_needs_no_confirmation():
     )
     resumed = await svc.resume(attempt.id, {})
     assert resumed.status is SubmissionStatus.QUEUED
+
+
+def _leased(repo, svc):
+    attempt = _enqueue(svc)
+    return repo.update(
+        attempt.model_copy(
+            update={
+                "status": SubmissionStatus.IN_PROGRESS,
+                "lease_expires_at": datetime.now(timezone.utc) + timedelta(seconds=60),
+            }
+        )
+    )
+
+
+def test_submit_intent_stamps_the_checkpoint_and_records_it_on_the_tape():
+    repo = _Repo()
+    svc = _svc(repo)
+    attempt = _leased(repo, svc)
+    stamped = svc.record_submit_intent(attempt.id, selector="#go")
+    assert stamped.evidence[SUBMIT_INTENT_KEY]
+    assert repo.events[-1].kind is SubmissionEventKind.SUBMIT
+    assert repo.events[-1].payload == {
+        "checkpoint": SUBMIT_INTENT_KEY,
+        "selector": "#go",
+        "dry_run": False,
+    }
+
+
+def test_submit_intent_is_refused_without_a_live_lease():
+    repo = _Repo()
+    svc = _svc(repo)
+    queued = _enqueue(svc)
+    with pytest.raises(AttemptNotLeased):
+        svc.record_submit_intent(queued.id, selector="#go")
+    assert SUBMIT_INTENT_KEY not in repo.get(queued.id).evidence
+    assert repo.events == []
+
+
+def test_submit_intent_on_a_missing_attempt_raises_not_found():
+    with pytest.raises(ValueError):
+        _svc().record_submit_intent(uuid.uuid4(), selector="#go")
+
+
+async def test_escalation_after_the_checkpoint_keeps_the_resubmit_guard():
+    """Whatever the runner reports, short of "submitted", once the checkpoint is
+    set the resume guard must still see that a live click was attempted."""
+    repo = _Repo()
+    svc = _svc(repo)
+    attempt = _leased(repo, svc)
+    svc.record_submit_intent(attempt.id, selector="#go")
+    done = svc.complete(
+        attempt.id, status=SubmissionStatus.ESCALATED, evidence={"reason": "no evidence keys"}
+    )
+    assert done.evidence[SUBMIT_CLICKED_KEY] is True
+    assert done.evidence[SUBMIT_INTENT_KEY]
+    with pytest.raises(ResubmitConfirmationRequired):
+        await svc.resume(attempt.id, {})
+    resumed = await svc.resume(attempt.id, {}, confirm_resubmit=True)
+    # A confirmed re-submit starts clean: no stale checkpoint.
+    assert SUBMIT_INTENT_KEY not in resumed.evidence
+    assert SUBMIT_CLICKED_KEY not in resumed.evidence
+
+
+def test_successful_submit_after_the_checkpoint_is_not_flagged():
+    repo = _Repo()
+    svc = _svc(repo)
+    attempt = _leased(repo, svc)
+    svc.record_submit_intent(attempt.id, selector="#go")
+    done = svc.complete(attempt.id, status=SubmissionStatus.SUBMITTED, evidence={})
+    assert SUBMIT_CLICKED_KEY not in done.evidence
+    assert done.evidence[SUBMIT_INTENT_KEY]
+
+
+# --- #270: escalation hygiene ----------------------------------------------
+
+
+async def test_runner_escalation_notifies_like_a_server_escalation():
+    notifier = _Notifier()
+    svc = _svc(notifier=notifier)
+    attempt = _enqueue(svc)
+    done = await svc.report_outcome(
+        attempt.id,
+        status=SubmissionStatus.ESCALATED,
+        evidence={"reason": "Selector '#go' resolves to 0 elements", "fields": ["#go"]},
+    )
+    assert done.status is SubmissionStatus.ESCALATED
+    assert [[a.id for a in batch] for batch in notifier.sent] == [[attempt.id]]
+    assert notifier.sent[0][0].escalation_reason == "Selector '#go' resolves to 0 elements"
+
+
+async def test_runner_success_does_not_notify():
+    notifier = _Notifier()
+    svc = _svc(notifier=notifier)
+    attempt = _enqueue(svc)
+    await svc.report_outcome(attempt.id, status=SubmissionStatus.SUBMITTED, evidence={})
+    assert notifier.sent == []
+
+
+async def test_a_failed_notification_does_not_fail_the_runner_report():
+    svc = _svc(notifier=_Notifier(boom=True))
+    attempt = _enqueue(svc)
+    done = await svc.report_outcome(attempt.id, status=SubmissionStatus.ESCALATED, evidence={})
+    assert done.status is SubmissionStatus.ESCALATED
+
+
+def _observation(*fields):
+    return PageObservation(
+        url="https://x.test/apply",
+        fields=[FormField(selector=s, label=label, field_type="text") for s, label in fields],
+    )
+
+
+async def test_server_escalation_lists_questions_not_selectors():
+    """#270: escalated_fields feed the answer bank, so they must be questions."""
+    repo = _Repo()
+    agent = _Agent(
+        EscalateAction(
+            reason="Needs a human answer",
+            fields=["#salary", "div:nth-of-type(2) > input:nth-of-type(1)", "#dup", "Visa?"],
+        )
+    )
+    svc = _svc(repo, agent=agent)
+    attempt = _enqueue(svc)
+    observation = _observation(
+        ("#salary", "  Desired   salary "),
+        ("div:nth-of-type(2) > input:nth-of-type(1)", ""),
+        ("#dup", "Desired salary"),
+    )
+    await svc.observe(attempt.id, observation=observation, context=None)
+
+    stored = repo.get(attempt.id)
+    # Labelled selectors become their label (deduplicated); the unlabelled one
+    # has no question to answer and is dropped; a plain question is kept.
+    assert stored.escalated_fields == ["Desired salary", "Visa?"]
+    # The audit tape still records exactly what the agent named.
+    assert repo.events[-1].payload["fields"] == [
+        "#salary",
+        "div:nth-of-type(2) > input:nth-of-type(1)",
+        "#dup",
+        "Visa?",
+    ]
+
+
+async def test_resume_of_a_server_escalation_teaches_the_bank_the_question():
+    repo, bank = _Repo(), _Bank()
+    agent = _Agent(EscalateAction(reason="Needs a human answer", fields=["#salary"]))
+    svc = _svc(repo, agent=agent, bank=bank)
+    attempt = _enqueue(svc)
+    await svc.observe(
+        attempt.id, observation=_observation(("#salary", "Desired salary")), context=None
+    )
+    [question] = repo.get(attempt.id).escalated_fields
+    await svc.resume(attempt.id, {question: "70000 EUR"})
+    assert bank.remembered == [("Desired salary", "70000 EUR")]

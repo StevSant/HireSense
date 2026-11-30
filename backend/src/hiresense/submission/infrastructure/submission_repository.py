@@ -4,9 +4,12 @@ import uuid
 from datetime import datetime, timedelta
 
 from sqlalchemy import delete, func, select
+from sqlalchemy.orm import Session
 
 from hiresense.shared.infrastructure import SqlRepository
 from hiresense.submission.domain import (
+    SUBMIT_CLICKED_KEY,
+    SUBMIT_INTENT_KEY,
     SubmissionAttempt,
     SubmissionEvent,
     SubmissionEventKind,
@@ -158,16 +161,31 @@ class SubmissionRepositoryImpl(SqlRepository):
             session.commit()
             return [_to_domain(session.get(SubmissionAttemptOrm, row.id)) for row in rows]
 
+    def _expired_leases(self, session: Session, now: datetime) -> list[SubmissionAttemptOrm]:
+        """Leased rows whose lease ran out, locked against a concurrent
+        checkpoint write (`record_submit_intent`) on databases that lock."""
+        stmt = (
+            select(SubmissionAttemptOrm)
+            .where(SubmissionAttemptOrm.status.in_(_LEASED))
+            .where(SubmissionAttemptOrm.lease_expires_at.is_not(None))
+            .where(SubmissionAttemptOrm.lease_expires_at < now)
+            .with_for_update(skip_locked=True)
+        )
+        return list(session.scalars(stmt).all())
+
     def expire_leases(self, now: datetime, max_attempts: int) -> int:
-        """Return abandoned leases to the queue, or fail them once exhausted."""
+        """Return abandoned leases to the queue, or fail them once exhausted.
+
+        An attempt carrying the submit checkpoint is skipped, whatever else is
+        true of it: its runner may have clicked submit, and re-queuing it would
+        submit the application twice. `escalate_expired_submits` owns those.
+        """
         with self._session_factory() as session:
-            stmt = (
-                select(SubmissionAttemptOrm)
-                .where(SubmissionAttemptOrm.status.in_(_LEASED))
-                .where(SubmissionAttemptOrm.lease_expires_at.is_not(None))
-                .where(SubmissionAttemptOrm.lease_expires_at < now)
-            )
-            rows = list(session.scalars(stmt).all())
+            rows = [
+                row
+                for row in self._expired_leases(session, now)
+                if not (row.evidence or {}).get(SUBMIT_INTENT_KEY)
+            ]
             for row in rows:
                 row.runner_id = None
                 row.claimed_at = None
@@ -183,6 +201,51 @@ class SubmissionRepositoryImpl(SqlRepository):
                     row.attempt_no = row.attempt_no + 1
             session.commit()
             return len(rows)
+
+    def escalate_expired_submits(self, now: datetime, *, reason: str) -> list[SubmissionAttempt]:
+        """Escalate expired leases whose runner recorded the submit checkpoint."""
+        with self._session_factory() as session:
+            rows = [
+                row
+                for row in self._expired_leases(session, now)
+                if (row.evidence or {}).get(SUBMIT_INTENT_KEY)
+            ]
+            for row in rows:
+                row.status = SubmissionStatus.ESCALATED.value
+                row.escalation_reason = reason
+                row.escalated_fields = []
+                row.evidence = {**(row.evidence or {}), SUBMIT_CLICKED_KEY: True}
+                row.runner_id = None
+                row.lease_expires_at = None
+                row.finished_at = now
+            session.commit()
+            return [_to_domain(row) for row in rows]
+
+    def record_submit_intent(
+        self, attempt_id: uuid.UUID, *, now: datetime, lease_expires_at: datetime
+    ) -> SubmissionAttempt | None:
+        """Stamp the submit checkpoint, only under a live lease.
+
+        The lease check and the write share one locked read, so the lease
+        sweep cannot re-queue the attempt in between: either the sweep sees
+        the checkpoint, or this call sees the expired lease and refuses.
+        """
+        with self._session_factory() as session:
+            stmt = (
+                select(SubmissionAttemptOrm)
+                .where(SubmissionAttemptOrm.id == attempt_id)
+                .where(SubmissionAttemptOrm.status.in_(_LEASED))
+                .where(SubmissionAttemptOrm.lease_expires_at.is_not(None))
+                .where(SubmissionAttemptOrm.lease_expires_at >= now)
+                .with_for_update()
+            )
+            row = session.scalars(stmt).first()
+            if row is None:
+                return None
+            row.evidence = {**(row.evidence or {}), SUBMIT_INTENT_KEY: now.isoformat()}
+            row.lease_expires_at = lease_expires_at
+            session.commit()
+            return _to_domain(row)
 
     def append_event(self, event: SubmissionEvent) -> SubmissionEvent:
         row = SubmissionEventOrm(

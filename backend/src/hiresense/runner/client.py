@@ -51,6 +51,14 @@ class SubmissionClient:
         except httpx.HTTPError:  # noqa: PERF203 - a missed beat is not fatal
             logger.warning("runner: heartbeat failed for %s", attempt_id)
 
+    async def submit_intent(self, attempt_id: str, selector: str) -> None:
+        """Record the submit checkpoint. Raises unless the server confirmed it:
+        the caller must not click submit without that confirmation."""
+        resp = await self._http.post(
+            f"/submission/attempts/{attempt_id}/submit-intent", json={"selector": selector}
+        )
+        resp.raise_for_status()
+
     async def complete(self, attempt_id: str, status: str, evidence: dict[str, Any]) -> None:
         resp = await self._http.post(
             f"/submission/attempts/{attempt_id}/complete",

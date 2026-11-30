@@ -433,3 +433,38 @@ async def test_resume_that_keeps_racing_a_change_is_a_409_asking_to_retry(harnes
     assert resp.status_code == 409
     assert "changed while you were resuming" in resp.json()["detail"]
     assert repo.get(attempt_id).status is SubmissionStatus.ESCALATED
+
+
+async def test_abandon_after_the_runner_submitted_is_a_409(harness):
+    build, repo, _ = harness
+    app, _ = build()
+    async with _client(app) as client:
+        created = await client.post("/submission/enqueue", json=_enqueue_body())
+        attempt_id = created.json()["id"]
+        fence = await _fence(client)
+        await client.post(
+            f"/submission/attempts/{attempt_id}/complete",
+            headers=fence,
+            json={"status": "submitted", "evidence": {}},
+        )
+        refused = await client.post(f"/submission/attempts/{attempt_id}/abandon")
+    assert refused.status_code == 409
+    assert "already submitted" in refused.json()["detail"]
+    assert repo.get(uuid.UUID(attempt_id)).status is SubmissionStatus.SUBMITTED
+
+
+async def test_a_runner_report_after_an_abandon_is_a_409(harness):
+    build, repo, _ = harness
+    app, _ = build()
+    async with _client(app) as client:
+        created = await client.post("/submission/enqueue", json=_enqueue_body())
+        attempt_id = created.json()["id"]
+        fence = await _fence(client)
+        await client.post(f"/submission/attempts/{attempt_id}/abandon")
+        refused = await client.post(
+            f"/submission/attempts/{attempt_id}/complete",
+            headers=fence,
+            json={"status": "submitted", "evidence": {}},
+        )
+    assert refused.status_code == 409
+    assert repo.get(uuid.UUID(attempt_id)).status is SubmissionStatus.ABANDONED

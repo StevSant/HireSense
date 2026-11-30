@@ -9,6 +9,7 @@ from hiresense.submission.domain import (
     SUBMIT_INTENT_KEY,
     UNLABELLED_FIELDS_QUESTION_PREFIX,
     AnswerSource,
+    AttemptAlreadyFinished,
     AttemptChangedWhileResuming,
     AttemptNotEscalated,
     AttemptNotFound,
@@ -57,6 +58,21 @@ class _Repo:
             return None
         self.rows[attempt.id] = attempt
         return attempt
+
+    def mark_abandoned(self, attempt_id, *, now):
+        current = self.rows.get(attempt_id)
+        if current is None or current.status in SubmissionStatus.terminal():
+            return None
+        abandoned = current.model_copy(
+            update={
+                "status": SubmissionStatus.ABANDONED,
+                "finished_at": now,
+                "lease_expires_at": None,
+                "lease_token": None,
+            }
+        )
+        self.rows[attempt_id] = abandoned
+        return abandoned
 
     def has_live_attempt(self, application_id):
         return any(
@@ -989,3 +1005,50 @@ async def test_resume_that_keeps_racing_a_change_asks_to_refresh_and_retry():
         await svc.resume(attempt.id, {})
     assert "Refresh the review queue and try again" in str(refused.value)
     assert repo.get(attempt.id).status is SubmissionStatus.ESCALATED
+
+
+# --- #277: complete and abandon cannot overwrite each other -------------------
+
+
+def test_a_runner_report_after_an_abandon_is_dropped():
+    repo = _Repo()
+    svc = _svc(repo)
+    attempt = _leased(repo, svc)
+    svc.abandon(attempt.id)
+    with pytest.raises(AttemptNotLeased):
+        svc.complete(attempt.id, status=SubmissionStatus.SUBMITTED, lease_token=_TOKEN)
+    assert repo.get(attempt.id).status is SubmissionStatus.ABANDONED
+
+
+@pytest.mark.parametrize(
+    "status",
+    [SubmissionStatus.SUBMITTED, SubmissionStatus.FAILED, SubmissionStatus.ABANDONED],
+)
+def test_abandon_is_refused_once_the_attempt_finished(status):
+    repo = _Repo()
+    svc = _svc(repo)
+    attempt = repo.update(_enqueue(svc).model_copy(update={"status": status}))
+    with pytest.raises(AttemptAlreadyFinished):
+        svc.abandon(attempt.id)
+    assert repo.get(attempt.id) == attempt
+
+
+def test_abandon_keeps_evidence_written_after_it_was_read():
+    """Only status, finish time and lease are written: a checkpoint the runner
+    stamped a moment earlier survives."""
+    repo = _Repo()
+    svc = _svc(repo)
+    attempt = _leased(repo, svc)
+    svc.record_submit_intent(attempt.id, selector="#go", lease_token=_TOKEN)
+    abandoned = svc.abandon(attempt.id)
+    assert abandoned.status is SubmissionStatus.ABANDONED
+    assert abandoned.evidence[SUBMIT_INTENT_KEY]
+    assert abandoned.lease_token is None
+    # The runner is fenced out.
+    with pytest.raises(AttemptNotLeased):
+        svc.heartbeat(attempt.id, lease_token=_TOKEN)
+
+
+def test_abandon_of_a_missing_attempt_raises_not_found():
+    with pytest.raises(AttemptNotFound):
+        _svc().abandon(uuid.uuid4())

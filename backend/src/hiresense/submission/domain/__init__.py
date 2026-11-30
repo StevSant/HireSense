@@ -10,6 +10,7 @@ from hiresense.submission.domain.agent_action import (
 )
 from hiresense.submission.domain.agent_context import AgentContext
 from hiresense.submission.domain.answer_source import AnswerSource
+from hiresense.submission.domain.attempt_already_finished import AttemptAlreadyFinished
 from hiresense.submission.domain.attempt_changed_while_resuming import (
     AttemptChangedWhileResuming,
 )
@@ -48,6 +49,7 @@ __all__ = [
     "AgentAction",
     "AgentContext",
     "AnswerSource",
+    "AttemptAlreadyFinished",
     "AttemptChangedWhileResuming",
     "AttemptNotEscalated",
     "AttemptNotFound",

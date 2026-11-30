@@ -22,6 +22,7 @@ from hiresense.submission.api.schemas import (
 )
 from hiresense.submission.domain import (
     AgentContext,
+    AttemptAlreadyFinished,
     AttemptChangedWhileResuming,
     AttemptNotEscalated,
     AttemptNotFound,
@@ -220,8 +221,12 @@ def abandon(
     attempt_id: uuid.UUID,
     provider: Annotated[SubmissionProvider, Depends(get_submission_provider)],
 ) -> SubmissionAttempt:
+    """Stop the attempt for good. 409 when it already finished (submitted,
+    failed or abandoned): nothing was changed."""
     try:
         return provider.get_service().abandon(attempt_id)
+    except AttemptAlreadyFinished as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 

@@ -18,6 +18,7 @@ from hiresense.submission.domain.agent_action import (
 )
 from hiresense.submission.domain.agent_context import AgentContext
 from hiresense.submission.domain.answer_source import AnswerSource
+from hiresense.submission.domain.attempt_already_finished import AttemptAlreadyFinished
 from hiresense.submission.domain.attempt_changed_while_resuming import (
     AttemptChangedWhileResuming,
 )
@@ -663,17 +664,22 @@ class SubmissionService:
         )
 
     def abandon(self, attempt_id: uuid.UUID) -> SubmissionAttempt:
-        attempt = self._require(attempt_id)
-        return self._repo.update(
-            attempt.model_copy(
-                update={
-                    "status": SubmissionStatus.ABANDONED,
-                    "finished_at": self._clock(),
-                    "lease_expires_at": None,
-                    "lease_token": None,
-                }
-            )
-        )
+        """A human's "don't apply": stop the attempt for good.
+
+        One conditional write (`mark_abandoned`): it lands only on an attempt
+        that has not finished, and touches only the status, the finish time
+        and the lease, so it can neither turn a `submitted` attempt into
+        `abandoned` nor wipe evidence -- such as the submit checkpoint -- a
+        runner wrote after an earlier read. Ending the lease also fences the
+        runner out: its next call gets 409 and it stops (#277).
+
+        AttemptAlreadyFinished when the attempt is submitted, failed or
+        already abandoned.
+        """
+        abandoned = self._repo.mark_abandoned(attempt_id, now=self._clock())
+        if abandoned is not None:
+            return abandoned
+        raise AttemptAlreadyFinished(attempt_id, self._require(attempt_id).status)
 
     async def sweep_expired(self) -> int:
         """Reclaim the leases of runners that stopped responding.

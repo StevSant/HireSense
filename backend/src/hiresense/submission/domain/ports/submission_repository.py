@@ -76,6 +76,13 @@ class SubmissionRepository(Protocol):
         attempt does not exist."""
         ...
 
+    def mark_abandoned(self, attempt_id: uuid.UUID, *, now: datetime) -> SubmissionAttempt | None:
+        """Atomically abandon the attempt, only if it has not finished
+        (not submitted, failed or abandoned). Writes the status, the finish
+        time and clears the lease (expiry and token); nothing else. None when
+        it already finished, or does not exist."""
+        ...
+
     def escalate_expired_submits(self, now: datetime, *, reason: str) -> list[SubmissionAttempt]:
         """Escalate every expired lease that carries the submit checkpoint,
         marking it `submit_clicked` and clearing its lease token. Returns the

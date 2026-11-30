@@ -371,3 +371,29 @@ def test_update_if_status_can_also_require_the_lease_token(repo):
     written = repo.update_if_status(done, allowed=allowed, lease_token=leased.lease_token)
     assert written.status is SubmissionStatus.SUBMITTED
     assert written.lease_token is None
+
+
+def test_mark_abandoned_only_touches_an_unfinished_attempt(repo):
+    now = datetime.now(timezone.utc)
+    created = repo.create(_attempt())
+    [leased] = repo.lease("runner-a", capacity=1, lease_seconds=60, now=now)
+    repo.record_submit_intent(
+        created.id,
+        lease_token=leased.lease_token,
+        now=now,
+        lease_expires_at=now + timedelta(seconds=60),
+    )
+
+    abandoned = repo.mark_abandoned(created.id, now=now)
+    assert abandoned.status is SubmissionStatus.ABANDONED
+    assert abandoned.finished_at is not None
+    assert abandoned.lease_token is None
+    assert abandoned.lease_expires_at is None
+    assert abandoned.evidence[SUBMIT_INTENT_KEY]  # untouched
+
+    # Already terminal: refused, nothing written.
+    assert repo.mark_abandoned(created.id, now=now + timedelta(hours=1)) is None
+    submitted = repo.create(_attempt(status=SubmissionStatus.SUBMITTED))
+    assert repo.mark_abandoned(submitted.id, now=now) is None
+    assert repo.get(submitted.id).status is SubmissionStatus.SUBMITTED
+    assert repo.mark_abandoned(uuid.uuid4(), now=now) is None

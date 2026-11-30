@@ -304,6 +304,32 @@ class SubmissionRepositoryImpl(SqlRepository):
             session.commit()
             return _to_domain(row)
 
+    def mark_abandoned(self, attempt_id: uuid.UUID, *, now: datetime) -> SubmissionAttempt | None:
+        """A human's abandon, as one conditional write.
+
+        The terminal-status check and the write share one locked read, and
+        only the status, the finish time and the lease are written: a runner
+        finishing the attempt at the same moment either lands first (and the
+        abandon is refused) or finds it abandoned (and its report is refused).
+        """
+        terminal = [s.value for s in SubmissionStatus.terminal()]
+        with self._session_factory() as session:
+            stmt = (
+                select(SubmissionAttemptOrm)
+                .where(SubmissionAttemptOrm.id == attempt_id)
+                .where(SubmissionAttemptOrm.status.not_in(terminal))
+                .with_for_update()
+            )
+            row = session.scalars(stmt).first()
+            if row is None:
+                return None
+            row.status = SubmissionStatus.ABANDONED.value
+            row.finished_at = now
+            row.lease_expires_at = None
+            row.lease_token = None
+            session.commit()
+            return _to_domain(row)
+
     def renew_lease(
         self, attempt_id: uuid.UUID, *, lease_token: str | None, lease_expires_at: datetime
     ) -> SubmissionAttempt | None:

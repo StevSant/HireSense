@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime, timedelta
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 
 from hiresense.shared.infrastructure import SqlRepository
 from hiresense.submission.domain import (
@@ -208,3 +208,22 @@ class SubmissionRepositoryImpl(SqlRepository):
             )
             current = session.scalars(stmt).one()
             return 0 if current is None else int(current) + 1
+
+    def prune_events_older_than(
+        self, cutoff: datetime, kinds: frozenset[SubmissionEventKind]
+    ) -> int:
+        """Delete tape entries of the given kinds created before `cutoff`.
+
+        The caller decides which kinds are safe to drop; an empty set deletes
+        nothing rather than everything.
+        """
+        if not kinds:
+            return 0
+        with self._session_factory() as session:
+            result = session.execute(
+                delete(SubmissionEventOrm)
+                .where(SubmissionEventOrm.created_at < cutoff)
+                .where(SubmissionEventOrm.kind.in_([k.value for k in kinds]))
+            )
+            session.commit()
+            return int(result.rowcount or 0)

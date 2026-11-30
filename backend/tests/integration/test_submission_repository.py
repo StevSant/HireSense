@@ -9,6 +9,7 @@ from sqlalchemy.pool import StaticPool
 from hiresense.shared.infrastructure import registry  # noqa: F401  (populates metadata)
 from hiresense.shared.infrastructure.database import Base
 from hiresense.submission.domain import (
+    MECHANICAL_EVENT_KINDS,
     SubmissionAttempt,
     SubmissionEvent,
     SubmissionEventKind,
@@ -120,6 +121,48 @@ def test_next_seq_starts_at_zero_and_increments(repo):
         SubmissionEvent(attempt_id=created.id, seq=0, kind=SubmissionEventKind.NAVIGATE)
     )
     assert repo.next_seq(created.id) == 1
+
+
+def _tape_with_every_kind(repo):
+    created = repo.create(_attempt())
+    for seq, kind in enumerate(SubmissionEventKind):
+        repo.append_event(SubmissionEvent(attempt_id=created.id, seq=seq, kind=kind))
+    return created
+
+
+def test_prune_drops_only_old_mechanical_events(repo):
+    created = _tape_with_every_kind(repo)
+    # A cutoff in the future makes every row "older than" it.
+    cutoff = datetime.now(timezone.utc) + timedelta(days=1)
+
+    pruned = repo.prune_events_older_than(cutoff, MECHANICAL_EVENT_KINDS)
+
+    assert pruned == len(MECHANICAL_EVENT_KINDS)
+    survivors = {e.kind for e in repo.events(created.id)}
+    assert survivors == set(SubmissionEventKind) - MECHANICAL_EVENT_KINDS
+    for kept in (
+        SubmissionEventKind.FILL,
+        SubmissionEventKind.LLM_DECISION,
+        SubmissionEventKind.ESCALATE,
+        SubmissionEventKind.SUBMIT,
+    ):
+        assert kept in survivors
+
+
+def test_prune_keeps_recent_mechanical_events(repo):
+    created = _tape_with_every_kind(repo)
+    cutoff = datetime.now(timezone.utc) - timedelta(days=1)
+
+    assert repo.prune_events_older_than(cutoff, MECHANICAL_EVENT_KINDS) == 0
+    assert len(repo.events(created.id)) == len(SubmissionEventKind)
+
+
+def test_prune_with_no_kinds_deletes_nothing(repo):
+    created = _tape_with_every_kind(repo)
+    cutoff = datetime.now(timezone.utc) + timedelta(days=1)
+
+    assert repo.prune_events_older_than(cutoff, frozenset()) == 0
+    assert len(repo.events(created.id)) == len(SubmissionEventKind)
 
 
 def test_escalation_fields_round_trip(repo):

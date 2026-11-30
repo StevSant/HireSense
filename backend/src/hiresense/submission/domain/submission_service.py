@@ -9,6 +9,8 @@ from typing import Any, Callable
 
 from hiresense.submission.domain.agent_action import (
     AgentAction,
+    ClickAction,
+    DoneAction,
     EscalateAction,
     FillFieldsAction,
     SubmitAction,
@@ -16,6 +18,7 @@ from hiresense.submission.domain.agent_action import (
 )
 from hiresense.submission.domain.agent_context import AgentContext
 from hiresense.submission.domain.answer_source import AnswerSource
+from hiresense.submission.domain.mechanical_event_kinds import MECHANICAL_EVENT_KINDS
 from hiresense.submission.domain.page_observation import PageObservation
 from hiresense.submission.domain.ports.answer_bank_port import AnswerBankPort
 from hiresense.submission.domain.ports.submission_repository import SubmissionRepository
@@ -96,6 +99,7 @@ class SubmissionService:
         max_attempts: int,
         clock: Callable[[], datetime] = _utcnow,
         notifier: Any | None = None,
+        mechanical_event_retention_days: int = 0,
     ) -> None:
         self._repo = repo
         self._agent = agent
@@ -105,6 +109,7 @@ class SubmissionService:
         self._max_attempts = max_attempts
         self._clock = clock
         self._notifier = notifier
+        self._mechanical_event_retention_days = mechanical_event_retention_days
 
     # --- inbound -----------------------------------------------------------
 
@@ -246,6 +251,12 @@ class SubmissionService:
                 "selector": action.selector,
                 "artifact": action.artifact,
             }
+        if isinstance(action, ClickAction):
+            # Its own kind, not NAVIGATE: a click can be evidence (ticking a
+            # consent checkbox), and the retention sweep prunes NAVIGATE.
+            return SubmissionEventKind.CLICK, action.model_dump(mode="json")
+        if isinstance(action, DoneAction):
+            return SubmissionEventKind.DONE, action.model_dump(mode="json")
         return SubmissionEventKind.NAVIGATE, action.model_dump(mode="json")
 
     # --- terminal transitions ---------------------------------------------
@@ -285,7 +296,28 @@ class SubmissionService:
             # answer bank keyed by that selector. The selector stays on the
             # audit tape and in the evidence.
             update["escalated_fields"] = []
-        return self._repo.update(attempt.model_copy(update=update))
+        completed = self._repo.update(attempt.model_copy(update=update))
+        self._prune_mechanical_events()
+        return completed
+
+    def _prune_mechanical_events(self) -> int:
+        """Opt-in: drop old navigate steps from the audit tape.
+
+        Runs once per finished attempt, so its frequency is bounded by the
+        daily cap. Off (0) by default -- the tape is kept forever unless the
+        operator chooses otherwise -- and it never deletes a decision entry,
+        because the allow-list in MECHANICAL_EVENT_KINDS excludes them.
+        A failed prune is logged and swallowed: housekeeping must never turn a
+        completed submission into an error.
+        """
+        if self._mechanical_event_retention_days <= 0:
+            return 0
+        cutoff = self._clock() - timedelta(days=self._mechanical_event_retention_days)
+        try:
+            return self._repo.prune_events_older_than(cutoff, MECHANICAL_EVENT_KINDS)
+        except Exception:  # noqa: BLE001 - housekeeping is best-effort
+            logger.exception("submission: mechanical event prune failed (non-fatal)")
+            return 0
 
     async def resume(
         self,

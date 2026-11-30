@@ -51,6 +51,33 @@ CAPTCHA_WIDGET_SELECTOR = ", ".join(
     f'.{name}:not([data-size="invisible" i])' for name in sorted(CAPTCHA_WIDGET_CLASSES)
 )
 
+# Cloudflare Turnstile is decided by the driver probe ALONE, from what the
+# browser actually renders, never by the serializer from attributes. Turnstile's
+# invisible and non-interactive modes are a dashboard setting carried nowhere in
+# the DOM (and `data-appearance="interaction-only"` hides the widget only until
+# interaction is needed), so no attribute says whether a human is being asked.
+# Rendered against Cloudflare's published test sitekeys in Chromium
+# (2026-11-30): a widget that needs no human leaves its container 0px tall and
+# parks its frame as a 1x1 pixel; one that needs a human grows the container
+# and the frame to 300x65. Every Turnstile frame URL also contains
+# `/cdn-cgi/challenge-platform/`, which the generic `/challenge` path rule
+# matches, so the URL cannot tell the modes apart either.
+TURNSTILE_WIDGET_CLASS = "cf-turnstile"
+TURNSTILE_FRAME_PATH = "/turnstile/"
+
+# A Turnstile frame no larger than this, in either dimension, is the parked
+# passive frame described above, not a widget a human can see or click.
+PASSIVE_FRAME_MAX_PX = 1
+
+# A Turnstile container the library has not rendered into yet. The probe waits
+# for these to fill before judging visibility: an unrendered container is 0px
+# tall whatever its mode, so reading it early would report "no challenge" for a
+# widget that is about to ask the candidate to click.
+UNRENDERED_TURNSTILE_SELECTOR = f".{TURNSTILE_WIDGET_CLASS}:not(:has(*))"
+
+# Widget classes the SERIALIZER decides on. Turnstile is left to the probe.
+_SERIALIZER_WIDGET_CLASSES = CAPTCHA_WIDGET_CLASSES - {TURNSTILE_WIDGET_CLASS}
+
 _PLAIN_IDENT = re.compile(r"[A-Za-z_-][A-Za-z0-9_-]*")
 
 _SKIP_TYPES = ("hidden", "image", "reset")
@@ -72,10 +99,9 @@ def _is_invisible(element: Any) -> bool:
     """True when a captcha container declares itself non-interactive.
 
     Only `data-size` is consulted -- the correct signal for reCAPTCHA and
-    hCaptcha. Turnstile configures this via the dashboard or `data-appearance`,
-    so a non-interactive Turnstile widget is still treated as blocking. That is
-    the safe direction (over-escalate, never under-escalate), so it is left
-    alone deliberately rather than guessed at.
+    hCaptcha. It is NOT applied to Turnstile, whose mode no attribute reveals:
+    Turnstile containers are skipped by the serializer entirely and judged by
+    the driver probe from rendered geometry (see TURNSTILE_WIDGET_CLASS).
     """
     size = str(element.get("data-size") or "").casefold()
     return size == "invisible"
@@ -104,15 +130,22 @@ def _detect_captcha(soup: BeautifulSoup) -> bool:
     If an invisible challenge does reject the submission, that surfaces as a
     failed submit -- the honest place for it, rather than pre-emptively
     escalating every job before a single field is typed.
+
+    Cloudflare Turnstile is not decided here at all. Its mode is invisible to
+    the serialized HTML, so its containers and frames are left to the driver's
+    `challenge_present()` probe, which the agent loop runs whenever this
+    returns False and which fails closed.
     """
     for element in soup.find_all(class_=True):
         classes = {str(name).casefold() for name in (element.get("class") or [])}
-        if classes & _CAPTCHA_WIDGET_CLASSES and not _is_invisible(element):
+        if classes & _SERIALIZER_WIDGET_CLASSES and not _is_invisible(element):
             return True
 
     for frame in soup.find_all("iframe"):
         src = str(frame.get("src") or "").casefold()
         if not any(host in src for host in _CAPTCHA_FRAME_HOSTS):
+            continue
+        if TURNSTILE_FRAME_PATH in src:
             continue
         if any(path in src for path in _CHALLENGE_FRAME_PATHS):
             return True

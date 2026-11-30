@@ -33,6 +33,10 @@ class SubmissionSettings(BaseSettings):
     apply_agent_api_token: SecretStr = SecretStr("")
     # Hard ceiling on agent steps per attempt, so a loop on a broken form ends.
     apply_agent_max_steps: int = Field(default=25, ge=1, le=200)
+    # How long the captcha probe waits for a Cloudflare Turnstile widget to
+    # render before judging it. A widget still unrendered after this escalates
+    # the attempt (fail closed). Must be > 0: Playwright treats 0 as "forever".
+    apply_agent_challenge_settle_ms: int = Field(default=5000, ge=100, le=60000)
     # Dry run: fill everything, capture evidence, but DO NOT click submit.
     # Ships ON. Turn off only after reviewing the audit tape of a few real runs.
     apply_agent_dry_run: bool = True

@@ -25,6 +25,7 @@ class _Driver(PlaywrightDriver):
 
     def __init__(self, page):
         self._page = page
+        self._challenge_settle_ms = 3000
 
 
 @pytest.fixture()

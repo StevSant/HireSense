@@ -27,6 +27,7 @@ class _Driver(PlaywrightDriver):
 
     def __init__(self, page):
         self._page = page
+        self._challenge_settle_ms = 3000
 
 
 @pytest.fixture()
@@ -134,6 +135,115 @@ async def test_sized_anchor_frame_blocks(page):
 async def test_enterprise_badge_anchor_frame_does_not_block(page):
     html = '<iframe src="https://www.recaptcha.net/recaptcha/enterprise/anchor?ar=1&k=x"></iframe>'
     assert await _probe(page, html) is False
+
+
+# --- Cloudflare Turnstile (#251) -----------------------------------------
+#
+# Synthetic replicas of what real Turnstile rendered against Cloudflare's test
+# sitekeys in Chromium (2026-11-30). In every mode the frame URL was the same
+# shape (it always contains `/cdn-cgi/challenge-platform/`) and sat in a CLOSED
+# shadow root on the container. Only the geometry differed:
+#   * invisible mode, or interaction-only with no interaction needed:
+#     container 0px tall, frame parked as a 1x1 pixel;
+#   * interaction needed (forced-challenge key), or the default appearance:
+#     container 65px tall, frame 300x65.
+
+_TS_FRAME = (
+    "https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch/"
+    "abc/0x4AAAAAAA/auto/fbE/new/normal?lang=auto"
+)
+
+
+def _turnstile_js(width: int, height: int, *, parked: bool) -> str:
+    """Render the way Turnstile does: frame inside a closed shadow root."""
+    position = "position:absolute;left:0;top:0;" if parked else ""
+    return f"""(el) => {{
+        const inner = document.createElement("div");
+        el.appendChild(inner);
+        const root = inner.attachShadow({{mode: "closed"}});
+        const frame = document.createElement("iframe");
+        frame.src = "{_TS_FRAME}";
+        frame.setAttribute("style", "border:0;{position}width:{width}px;height:{height}px");
+        root.appendChild(frame);
+        const token = document.createElement("input");
+        token.type = "hidden";
+        token.name = "cf-turnstile-response";
+        el.appendChild(token);
+    }}"""
+
+
+async def _render_turnstile(page, *, width: int, height: int, parked: bool = False):
+    await page.set_content('<form><div class="cf-turnstile" data-sitekey="k"></div></form>')
+    await page.locator(".cf-turnstile").evaluate(_turnstile_js(width, height, parked=parked))
+    await page.wait_for_load_state("load")
+
+
+async def test_passive_turnstile_does_not_block(page):
+    """Invisible mode: the shape that escalated every Turnstile posting."""
+    await _render_turnstile(page, width=1, height=1, parked=True)
+    assert await _Driver(page).challenge_present() is False
+
+
+async def test_interactive_turnstile_blocks(page):
+    await _render_turnstile(page, width=300, height=65)
+    assert await _Driver(page).challenge_present() is True
+
+
+async def test_interactive_turnstile_frame_blocks_without_a_visible_container(page):
+    """The frame rule alone must catch it -- e.g. a container in a closed root."""
+    await page.set_content("<div id=host></div>")
+    await page.evaluate(
+        f"""() => {{
+            const root = document.getElementById("host").attachShadow({{mode: "closed"}});
+            const frame = document.createElement("iframe");
+            frame.src = "{_TS_FRAME}";
+            frame.style.width = "300px";
+            frame.style.height = "65px";
+            root.appendChild(frame);
+        }}"""
+    )
+    await page.wait_for_load_state("load")
+    assert await _Driver(page).challenge_present() is True
+
+
+async def test_hidden_turnstile_frame_does_not_block(page):
+    await page.set_content(f'<iframe src="{_TS_FRAME}" style="display:none"></iframe>')
+    assert await _Driver(page).challenge_present() is False
+
+
+async def test_probe_waits_for_turnstile_to_render_before_judging(page):
+    """`goto` returns before Turnstile draws; an unrendered container is 0px
+    tall in every mode. Judging it then would miss a widget about to ask."""
+    await page.set_content('<div class="cf-turnstile" data-sitekey="k"></div>')
+    await page.evaluate(
+        f"() => setTimeout(() => ({_turnstile_js(300, 65, parked=False)})"
+        "(document.querySelector('.cf-turnstile')), 400)"
+    )
+    assert await _Driver(page).challenge_present() is True
+
+
+async def test_turnstile_that_never_renders_fails_closed(page):
+    await page.set_content('<div class="cf-turnstile" data-sitekey="k"></div>')
+    driver = _Driver(page)
+    driver._challenge_settle_ms = 300
+    with pytest.raises(ChallengeProbeError):
+        await driver.challenge_present()
+
+
+async def test_turnstile_does_not_weaken_recaptcha(page):
+    """A passive Turnstile next to a visible reCAPTCHA still blocks."""
+    await _render_turnstile(page, width=1, height=1, parked=True)
+    await page.evaluate(
+        """() => {
+            const w = document.createElement("div");
+            w.className = "g-recaptcha";
+            w.style.width = "300px";
+            w.style.height = "78px";
+            w.textContent = "x";
+            document.body.appendChild(w);
+        }"""
+    )
+    assert await _Driver(page).challenge_present() is True
 
 
 # --- boundaries ----------------------------------------------------------

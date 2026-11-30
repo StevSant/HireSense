@@ -13,6 +13,9 @@ from hiresense.runner.dom_serializer import (
     CAPTCHA_WIDGET_SELECTOR,
     CHALLENGE_FRAME_PATHS,
     INTERACTIVE_FRAME_SIZES,
+    PASSIVE_FRAME_MAX_PX,
+    TURNSTILE_FRAME_PATH,
+    UNRENDERED_TURNSTILE_SELECTOR,
 )
 from hiresense.runner.target_fingerprint_script import TARGET_FINGERPRINT_SCRIPT
 
@@ -31,8 +34,9 @@ class PlaywrightDriver:
     Install it with `uv sync --extra agent && uv run playwright install chromium`.
     """
 
-    def __init__(self, cdp_url: str) -> None:
+    def __init__(self, cdp_url: str, *, challenge_settle_ms: int) -> None:
         self._cdp_url = cdp_url
+        self._challenge_settle_ms = challenge_settle_ms
         self._playwright: Any = None
         self._browser: Any = None
         self._page: Any = None
@@ -104,10 +108,20 @@ class PlaywrightDriver:
         roots, so a widget rendered by `grecaptcha.render()` into a custom
         element is still found.
 
-        Raises ChallengeProbeError when it cannot tell. The caller escalates on
-        that: "unknown" must never be reported to the server as "no challenge".
+        Cloudflare Turnstile is decided here and only here, from rendered
+        geometry: its mode is not in the DOM and its frame URL is the same in
+        every mode (see `dom_serializer.TURNSTILE_WIDGET_CLASS`). The probe
+        first waits for Turnstile containers to render, then treats a visible
+        container or a Turnstile frame larger than a parked pixel as a
+        challenge.
+
+        Raises ChallengeProbeError when it cannot tell -- including when a
+        Turnstile container never renders within the settle window. The caller
+        escalates on that: "unknown" must never be reported to the server as
+        "no challenge".
         """
         try:
+            await self._settle_turnstile()
             main = self._page.main_frame
             for frame in self._page.frames:
                 # The host rules describe EMBEDDED frames. Applying them to the
@@ -117,6 +131,10 @@ class PlaywrightDriver:
                     continue
                 src = (frame.url or "").casefold()
                 if not any(host in src for host in CAPTCHA_FRAME_HOSTS):
+                    continue
+                if TURNSTILE_FRAME_PATH in src:
+                    if await self._frame_is_shown(frame):
+                        return True
                     continue
                 if any(path in src for path in CHALLENGE_FRAME_PATHS):
                     return True
@@ -131,6 +149,32 @@ class PlaywrightDriver:
             )
         except Exception as exc:  # noqa: BLE001 - re-raised as a typed probe failure
             raise ChallengeProbeError("could not determine whether a challenge is present") from exc
+
+    async def _settle_turnstile(self) -> None:
+        """Wait for every Turnstile container to be rendered into.
+
+        `goto` returns at DOMContentLoaded, before Turnstile's async script has
+        drawn anything, and an unrendered container is 0px tall in every mode.
+        Judging it then would report "no challenge" for a widget about to ask
+        for a click. A container still empty after the settle window raises (via
+        Playwright's timeout), which the caller turns into an escalation.
+        """
+        pending = self._page.locator(UNRENDERED_TURNSTILE_SELECTOR)
+        if await pending.count() == 0:
+            return
+        await pending.first.wait_for(state="detached", timeout=self._challenge_settle_ms)
+
+    @staticmethod
+    async def _frame_is_shown(frame: Any) -> bool:
+        """True when a frame occupies more than a parked passive pixel.
+
+        Errors propagate to the caller, which reports them as "could not tell".
+        """
+        element = await frame.frame_element()
+        box = await element.bounding_box()
+        if box is None:
+            return False
+        return box["width"] > PASSIVE_FRAME_MAX_PX and box["height"] > PASSIVE_FRAME_MAX_PX
 
     async def close(self) -> None:
         if self._page is not None:

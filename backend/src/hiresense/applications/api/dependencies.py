@@ -3,10 +3,10 @@ from __future__ import annotations
 from fastapi import Depends, Request
 
 from hiresense.applications.api.provider import ApplicationsProvider
+from hiresense.applications.domain.application_packet import ApplicationPacketService
 from hiresense.applications.domain.application_service import ApplicationService
 from hiresense.applications.domain.apply_service import ApplyService
 from hiresense.applications.domain.artifact_service import ArtifactService
-from hiresense.applications.domain.application_packet import ApplicationPacketService
 
 
 def _get_provider(request: Request) -> ApplicationsProvider:

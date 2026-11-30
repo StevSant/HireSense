@@ -131,14 +131,14 @@ def test_filter_by_multiple_skills() -> None:
 
 def test_filter_by_date_range() -> None:
     jobs = [
-        _job(id="1", posted_date=datetime(2026, 4, 1)),
-        _job(id="2", posted_date=datetime(2026, 4, 5)),
-        _job(id="3", posted_date=datetime(2026, 4, 10)),
+        _job(id="1", posted_date=datetime(2026, 4, 1, tzinfo=timezone.utc)),
+        _job(id="2", posted_date=datetime(2026, 4, 5, tzinfo=timezone.utc)),
+        _job(id="3", posted_date=datetime(2026, 4, 10, tzinfo=timezone.utc)),
         _job(id="4", posted_date=None),
     ]
     params = JobQueryParams(
-        date_from=datetime(2026, 4, 3),
-        date_to=datetime(2026, 4, 8),
+        date_from=datetime(2026, 4, 3, tzinfo=timezone.utc),
+        date_to=datetime(2026, 4, 8, tzinfo=timezone.utc),
     )
     result = filter_and_paginate(jobs, params)
     assert result.total == 1
@@ -275,7 +275,7 @@ def test_max_age_days_disabled_when_zero_or_none() -> None:
 
 def test_max_age_days_handles_naive_posted_date() -> None:
     # Some sources yield tz-naive datetimes; the filter must not crash on them.
-    old_naive = datetime.now() - timedelta(days=400)
+    old_naive = datetime.now() - timedelta(days=400)  # noqa: DTZ005 — naive on purpose
     jobs = [_job(id="old", posted_date=old_naive)]
     result = filter_and_paginate(jobs, JobQueryParams(max_age_days=365))
     assert result.jobs == []

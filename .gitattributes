@@ -1,0 +1,19 @@
+# Normalise every text file to LF, in the index and in the working tree, on every OS.
+# Without this, core.autocrlf=true on Windows checks files out as CRLF while ruff and
+# prettier write LF, so formatter runs produce phantom whole-file diffs.
+* text=auto eol=lf
+
+# Binary assets: never touch line endings, never diff as text.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.pdf binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.otf binary
+*.zip binary
+*.docx binary

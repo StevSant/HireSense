@@ -4,6 +4,7 @@ from typing import Annotated
 
 from fastapi import Depends, Request
 
+from hiresense.ingestion.api.job_feed_service import JobFeedService
 from hiresense.ingestion.domain.embedding_backfill_service import EmbeddingBackfillService
 from hiresense.ingestion.domain.job_query_service import JobQueryService
 from hiresense.ingestion.domain.job_revalidation_service import JobRevalidationService
@@ -14,7 +15,6 @@ from hiresense.ingestion.domain.semantic_pre_ranker import SemanticPreRanker
 from hiresense.ingestion.domain.semantic_scoring_service import SemanticScoringService
 from hiresense.ingestion.domain.services import IngestionOrchestrator
 from hiresense.ingestion.ports.job_history import JobHistoryPort
-from hiresense.ingestion.api.job_feed_service import JobFeedService
 from hiresense.matching.domain.deep_analysis_service import DeepAnalysisService
 from hiresense.network.api.dependencies import get_contacts_repository
 from hiresense.network.ports import ContactsRepositoryPort

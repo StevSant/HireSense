@@ -16,9 +16,9 @@ import logging
 import httpx
 
 from hiresense.composition.shared_infra import build_shared_infra
-from hiresense.shared.config import Settings
 from hiresense.ingestion.domain import JobEmbeddingIndexer
 from hiresense.ingestion.infrastructure import JobsRepository
+from hiresense.shared.config import Settings
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("backfill_embeddings")

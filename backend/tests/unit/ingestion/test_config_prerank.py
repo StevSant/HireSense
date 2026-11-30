@@ -18,6 +18,7 @@ def _make_settings(monkeypatch: pytest.MonkeyPatch) -> object:
     monkeypatch.setenv("LLM_API_KEY", "sk-test")
     # Reimport so pydantic_settings picks up the patched env.
     import importlib
+
     import hiresense.shared.config
 
     importlib.reload(hiresense.shared.config)
@@ -73,6 +74,7 @@ def test_prerank_weight_skill_overridable_via_env(monkeypatch: pytest.MonkeyPatc
     monkeypatch.setenv("PRERANK_WEIGHT_SKILL", "0.3")
     monkeypatch.setenv("PRERANK_WEIGHT_SEMANTIC", "0.7")
     import importlib
+
     import hiresense.shared.config
 
     importlib.reload(hiresense.shared.config)

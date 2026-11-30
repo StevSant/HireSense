@@ -12,7 +12,6 @@ from hiresense.interview.api.routes import router
 from hiresense.interview.domain.models import Competency, Story
 from hiresense.interview.domain.services import InterviewPrep
 
-
 # ---------------------------------------------------------------------------
 # Fake services
 # ---------------------------------------------------------------------------

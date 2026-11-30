@@ -1,11 +1,11 @@
 from __future__ import annotations
 
 import pytest
-from hiresense.ingestion.adapters.greenhouse_adapter import GreenhouseAdapter
-from hiresense.ingestion.domain.normalizers.greenhouse_normalizer import GreenhouseNormalizer
-from hiresense.ingestion.domain.models import RawJobListing
-from hiresense.shared.kernel.value_objects import SourceType
 
+from hiresense.ingestion.adapters.greenhouse_adapter import GreenhouseAdapter
+from hiresense.ingestion.domain.models import RawJobListing
+from hiresense.ingestion.domain.normalizers.greenhouse_normalizer import GreenhouseNormalizer
+from hiresense.shared.kernel.value_objects import SourceType
 
 # ---------------------------------------------------------------------------
 # Fakes

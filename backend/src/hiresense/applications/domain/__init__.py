@@ -5,15 +5,14 @@ from hiresense.applications.domain.aggregate import (
     JobSnapshotView,
     MatchView,
 )
-from hiresense.applications.domain.application_service import ApplicationService
-from hiresense.applications.domain.pdf_quality import PdfInspection, inspect_pdf
 from hiresense.applications.domain.application_packet import (
     ApplicationPacket,
-    ApplicationPacketService,
     ApplicationPacketNotReadyError,
+    ApplicationPacketService,
     ApplicationPacketState,
     ApplicationQualityReport,
 )
+from hiresense.applications.domain.application_service import ApplicationService
 from hiresense.applications.domain.artifact_service import ArtifactService
 from hiresense.applications.domain.ats_field_map import (
     build_autofill_plan,
@@ -29,6 +28,7 @@ from hiresense.applications.domain.models import (
     ApplicationMatch,
     JobSnapshotSource,
 )
+from hiresense.applications.domain.pdf_quality import PdfInspection, inspect_pdf
 from hiresense.applications.domain.skill_extractor import SkillExtractor
 
 __all__ = [

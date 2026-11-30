@@ -7,11 +7,11 @@ import re
 
 import httpx
 
-from hiresense.shared.config import Settings
 from hiresense.ingestion.adapters.generic_scraper_adapter import GenericScraperAdapter
 from hiresense.ingestion.adapters.globant_adapter import GlobantAdapter
 from hiresense.ingestion.adapters.thoughtworks_adapter import ThoughtworksAdapter
 from hiresense.ingestion.domain.portal_config import PortalEntry
+from hiresense.shared.config import Settings
 
 
 async def main() -> int:

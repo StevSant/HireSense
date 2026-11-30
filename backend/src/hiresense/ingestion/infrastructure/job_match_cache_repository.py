@@ -5,10 +5,10 @@ from typing import Any
 
 from sqlalchemy import select
 
-from hiresense.shared.infrastructure import SqlRepository
 from hiresense.ingestion.domain.quick_match_result import QuickMatchResult
 from hiresense.ingestion.domain.quick_match_verdict import QuickMatchVerdict
 from hiresense.ingestion.infrastructure.job_match_cache_model import JobMatchCache
+from hiresense.shared.infrastructure import SqlRepository
 
 
 def _row_to_quick(row: JobMatchCache) -> QuickMatchResult | None:

@@ -2,10 +2,10 @@ import asyncio
 
 import pytest
 
+from hiresense.matching.domain import MatchAnalyzer
 from hiresense.shared.adapters.event_bus.in_memory_bus import InMemoryEventBus
 from hiresense.shared.kernel.events import DomainEvent
 from hiresense.shared.kernel.exceptions import UpstreamUnavailableError
-from hiresense.matching.domain import MatchAnalyzer
 from hiresense.shared.ports.llm import LLMTimeoutError
 
 

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import date
+from datetime import UTC, date, datetime
 
 from hiresense.opportunities.domain.cost import infer_attendance_cost
 from hiresense.opportunities.domain.date_parser import parse_date
@@ -84,7 +84,7 @@ class ConfsTechNormalizer:
                 if v not in (None, "", False)
             },
         )
-        if is_stale(opp, today=date.today()):
+        if is_stale(opp, today=datetime.now(UTC).date()):
             opp = opp.model_copy(update={"status": "closed"})
             # Past CFP links 404 often — keep the conference site as the useful URL.
             if opp.apply_url and (opp.cfp_deadline or opp.application_deadline):

@@ -6,13 +6,13 @@ from typing import Any
 
 from opentelemetry import trace
 
-from hiresense.shared.kernel.exceptions import UpstreamUnavailableError
 from hiresense.matching.domain.eligibility import (
     EligibilityStatus,
     determine_work_authorization_eligibility,
 )
 from hiresense.matching.domain.evaluation_result import EvaluationResult
 from hiresense.matching.domain.scorers.base import DimensionResult
+from hiresense.shared.kernel.exceptions import UpstreamUnavailableError
 from hiresense.shared.observability import get_domain_metrics, get_tracer
 
 logger = logging.getLogger(__name__)

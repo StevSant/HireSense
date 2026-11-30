@@ -6,16 +6,16 @@ from typing import Any, Callable, TypeVar
 
 from sqlalchemy import func, select
 
+from hiresense.applications.domain.application_packet import (
+    ApplicationPacket,
+    ApplicationPacketState,
+)
 from hiresense.applications.domain.models import (
     ApplicationCoverLetter,
     ApplicationCvOptimization,
     ApplicationInterviewPrep,
     ApplicationJobSnapshot,
     ApplicationMatch,
-)
-from hiresense.applications.domain.application_packet import (
-    ApplicationPacket,
-    ApplicationPacketState,
 )
 from hiresense.applications.infrastructure.orm import (
     ApplicationCoverLetterOrm,

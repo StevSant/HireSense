@@ -14,8 +14,8 @@ from hiresense.applications.domain.models import (
     ApplicationMatch,
 )
 from hiresense.applications.ports import ApplicationRepositoryPort
-from hiresense.shared.kernel.exceptions import NotFoundError, ValidationError
 from hiresense.matching.domain import SkillMatcher
+from hiresense.shared.kernel.exceptions import NotFoundError, ValidationError
 
 
 class ArtifactService:

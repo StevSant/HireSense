@@ -1,8 +1,8 @@
 import pytest
 
+from hiresense.profile.domain.cv_translator import CVTranslator
 from hiresense.shared.adapters.llm import NullLLM
 from hiresense.shared.ports import LLMNotConfiguredError
-from hiresense.profile.domain.cv_translator import CVTranslator
 
 
 class FakeLLM:

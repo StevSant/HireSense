@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 from hiresense.ingestion.domain.embedding_backfill_service import EmbeddingBackfillService
-from hiresense.ingestion.domain.job_revalidation_service import JobRevalidationService
 from hiresense.ingestion.domain.job_query_service import JobQueryService
+from hiresense.ingestion.domain.job_revalidation_service import JobRevalidationService
 from hiresense.ingestion.domain.portal_config import PortalsConfig
 from hiresense.ingestion.domain.portal_scanner import PortalScanner
 from hiresense.ingestion.domain.quick_scoring_service import QuickScoringService

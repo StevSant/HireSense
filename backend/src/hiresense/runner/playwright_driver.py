@@ -19,7 +19,6 @@ from hiresense.runner.dom_serializer import (
 )
 from hiresense.runner.target_fingerprint_script import TARGET_FINGERPRINT_SCRIPT
 
-
 logger = logging.getLogger(__name__)
 
 

@@ -21,7 +21,6 @@ from hiresense.ingestion.api.dependencies import get_backfill_service
 from hiresense.ingestion.domain.embedding_backfill_service import EmbeddingBackfillService
 from hiresense.ingestion.domain.models import NormalizedJob
 
-
 # ---------------------------------------------------------------------------
 # Helpers shared across tests
 # ---------------------------------------------------------------------------
@@ -284,6 +283,7 @@ async def test_backfill_no_vector_store_returns_zero_gracefully() -> None:
 def test_get_backfill_service_resolves_from_provider() -> None:
     """get_backfill_service must read from request.app.state.ingestion."""
     from fastapi import Request
+
     from hiresense.ingestion.api.dependencies import get_backfill_service
 
     fake_svc = object()  # sentinel
@@ -306,6 +306,7 @@ def test_get_backfill_service_resolves_from_provider() -> None:
 def test_get_backfill_service_returns_none_on_bare_app() -> None:
     """get_backfill_service must return None defensively when no ingestion state."""
     from fastapi import Request
+
     from hiresense.ingestion.api.dependencies import get_backfill_service
 
     app = FastAPI()

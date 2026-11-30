@@ -4,9 +4,9 @@ from datetime import datetime, timezone
 
 from sqlalchemy import delete, func, select
 
-from hiresense.shared.infrastructure import SqlRepository
 from hiresense.portfolio.domain import PortfolioProject, ProjectText
 from hiresense.portfolio.infrastructure.orm import PortfolioProjectOrm
+from hiresense.shared.infrastructure import SqlRepository
 
 
 def _to_orm(project: PortfolioProject, synced_at: datetime) -> PortfolioProjectOrm:

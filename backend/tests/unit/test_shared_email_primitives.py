@@ -1,12 +1,11 @@
-from hiresense.shared.adapters import SmtpEmailSender
-from hiresense.shared.kernel import EmailMessage
-from hiresense.shared.ports import EmailSenderPort, EmailUnavailableError
-
 # Back-compat: outreach paths must resolve to the SAME objects.
 from hiresense.outreach.domain import EmailMessage as OutreachEmailMessage
 from hiresense.outreach.domain import EmailUnavailableError as OutreachErr
 from hiresense.outreach.infrastructure import SmtpEmailSender as OutreachSender
 from hiresense.outreach.ports import EmailSenderPort as OutreachPort
+from hiresense.shared.adapters import SmtpEmailSender
+from hiresense.shared.kernel import EmailMessage
+from hiresense.shared.ports import EmailSenderPort, EmailUnavailableError
 
 
 def test_shared_symbols_importable_and_constructible():

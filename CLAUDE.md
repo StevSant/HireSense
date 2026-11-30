@@ -62,14 +62,15 @@ export PATH="$HOME/AppData/Roaming/fnm/node-versions/v22.23.1/installation:$PATH
 ```
 
 **Prettier before pushing.** CI runs `prettier --check "src/**/*.{ts,html,css,scss,json}"`.
-Two traps when checking locally:
+Never build the file list from `git status --porcelain` — it collapses untracked
+directories into one entry, so every file inside a newly created folder is silently
+skipped and only CI catches it. Format all of `src`, or list files from
+`git diff --name-only origin/main...HEAD`.
 
-- Never build the file list from `git status --porcelain` — it collapses untracked
-  directories into one entry, so every file inside a newly created folder is silently
-  skipped and only CI catches it. Format all of `src`, or list files from
-  `git diff --name-only origin/main...HEAD`.
-- A bare `npx prettier --check "src/**/*"` flags all ~435 files on a CRLF checkout while
-  passing in CI (LF). Pass `--end-of-line auto` when checking explicit paths.
+Line endings are pinned to LF by the repo-root `.gitattributes`, so prettier and ruff
+agree with CI on any OS. A checkout made before that file landed may still hold CRLF
+copies; refresh it once with `git rm --cached -r -q . && git reset --hard` (clean tree
+only).
 
 ### Auto-apply agent (`uv run apply-agent`)
 

@@ -7,17 +7,15 @@ call in ``hiresense.main.create_app`` — no edits to unrelated wiring.
 """
 
 from hiresense.composition.admin import AdminBuild, build_admin
-from hiresense.composition.autopilot import AutopilotBuild, build_autopilot
-from hiresense.composition.submission import SubmissionBuild, build_submission
-from hiresense.composition.inbox import InboxBuild, build_inbox
-from hiresense.composition.scheduler import SchedulerBuild, build_scheduler
 from hiresense.composition.analytics import AnalyticsBuild, build_analytics
 from hiresense.composition.applications import build_applications
 from hiresense.composition.autohunt import AutoHuntBuild, build_autohunt
-from hiresense.composition.cover_letter_templates import build_cover_letter_templates
+from hiresense.composition.autopilot import AutopilotBuild, build_autopilot
 from hiresense.composition.claims import ClaimsBuild, build_claims
+from hiresense.composition.cover_letter_templates import build_cover_letter_templates
 from hiresense.composition.dimension_scorer_adapter import MatchingDimensionScorerAdapter
 from hiresense.composition.identity import build_identity
+from hiresense.composition.inbox import InboxBuild, build_inbox
 from hiresense.composition.ingestion import IngestionBuild, build_ingestion
 from hiresense.composition.interview import InterviewBuild, build_interview
 from hiresense.composition.matching import MatchingBuild, build_matching
@@ -30,7 +28,9 @@ from hiresense.composition.portfolio import PortfolioBuild, build_portfolio
 from hiresense.composition.preference import PreferenceBuild, build_preference
 from hiresense.composition.profile import ProfileBuild, build_profile
 from hiresense.composition.research import build_research
+from hiresense.composition.scheduler import SchedulerBuild, build_scheduler
 from hiresense.composition.shared_infra import SharedInfra, build_shared_infra
+from hiresense.composition.submission import SubmissionBuild, build_submission
 from hiresense.composition.tracked_factory import make_tracked
 from hiresense.composition.tracking import TrackingBuild, build_tracking
 

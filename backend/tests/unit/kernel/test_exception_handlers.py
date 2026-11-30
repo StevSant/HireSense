@@ -4,6 +4,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from hiresense.research.domain import CompanyResearchError
 from hiresense.shared.kernel import register_domain_exception_handlers
 from hiresense.shared.kernel.exceptions import (
     ConflictError,
@@ -12,7 +13,6 @@ from hiresense.shared.kernel.exceptions import (
     UpstreamUnavailableError,
     ValidationError,
 )
-from hiresense.research.domain import CompanyResearchError
 
 
 def _client_raising(exc: Exception) -> TestClient:

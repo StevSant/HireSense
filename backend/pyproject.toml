@@ -73,7 +73,17 @@ line-length = 100
 # default set here makes lint behaviour independent of the ruff version;
 # adopting further rule families is a deliberate, separate change.
 [tool.ruff.lint]
-select = ["E4", "E7", "E9", "F"]
+select = ["E4", "E7", "E9", "F", "I", "DTZ"]
+
+[tool.ruff.lint.isort]
+# backend/alembic/ (the migrations folder) shadows the alembic package name, so
+# ruff would otherwise classify `from alembic import context` as first-party.
+known-third-party = ["alembic"]
+
+[tool.ruff.lint.per-file-ignores]
+# Every case in this file feeds a naive datetime on purpose: it pins the fix for
+# comparing naive query bounds against aware posted dates (and the reverse).
+"tests/unit/ingestion/test_job_filter_date_bounds.py" = ["DTZ001"]
 
 # Type checking. The ports-and-adapters contract this codebase documents was,
 # until now, unenforced: constructor dependencies annotated `Any` meant a domain

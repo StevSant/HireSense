@@ -1,10 +1,14 @@
 from __future__ import annotations
 
-
 import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
+from hiresense.applications.domain.application_packet import (
+    ApplicationPacket,
+    ApplicationPacketState,
+    ApplicationQualityReport,
+)
 from hiresense.applications.domain.models import (
     ApplicationCoverLetter,
     ApplicationCvOptimization,
@@ -12,11 +16,6 @@ from hiresense.applications.domain.models import (
     ApplicationJobSnapshot,
     ApplicationMatch,
     JobSnapshotSource,
-)
-from hiresense.applications.domain.application_packet import (
-    ApplicationPacket,
-    ApplicationPacketState,
-    ApplicationQualityReport,
 )
 from hiresense.applications.infrastructure.repository import ApplicationRepository
 from hiresense.shared.infrastructure.database import Base

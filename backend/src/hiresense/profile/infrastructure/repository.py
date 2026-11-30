@@ -5,10 +5,10 @@ from typing import Any
 
 from sqlalchemy import select
 
-from hiresense.shared.infrastructure import SqlRepository
 from hiresense.profile.domain.apply_profile import ApplyProfile
 from hiresense.profile.domain.models import CandidateProfile, CVSection
 from hiresense.profile.infrastructure.orm import ProfileOrm
+from hiresense.shared.infrastructure import SqlRepository
 
 _SHARED_LINK_FIELDS = ("linkedin_url", "github_url", "portfolio_url")
 

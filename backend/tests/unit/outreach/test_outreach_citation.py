@@ -18,7 +18,6 @@ import pytest
 from hiresense.outreach.domain.message_generator import OutreachMessageGenerator
 from hiresense.outreach.domain.outreach_service import OutreachService
 
-
 # ---------------------------------------------------------------------------
 # Fakes shared across both test groups
 # ---------------------------------------------------------------------------

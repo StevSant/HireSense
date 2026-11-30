@@ -11,10 +11,10 @@ from hiresense.identity.api.dependencies import enforce_expensive_rate_limit, re
 from hiresense.inbox.api.dependencies import get_inbox_provider
 from hiresense.inbox.api.provider import InboxProvider
 from hiresense.inbox.domain import DetectedSignal, InboundEmail, SignalState
+from hiresense.shared.kernel import Page, PageParams, get_wide_page_params
 from hiresense.tracking.api.dependencies import get_tracking_service
 from hiresense.tracking.domain import InvalidStatusTransitionError, TrackingService
 from hiresense.tracking.domain.models import ApplicationStatus
-from hiresense.shared.kernel import Page, PageParams, get_wide_page_params
 
 router = APIRouter(tags=["inbox"], dependencies=[Depends(require_auth)])
 

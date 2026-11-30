@@ -7,13 +7,13 @@ import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
-from hiresense.shared.infrastructure.database import Base
 from hiresense.ingestion.domain.models import NormalizedJob
 from hiresense.ingestion.domain.services import IngestionOrchestrator
 from hiresense.ingestion.domain.upsert_result import UpsertResult
 from hiresense.ingestion.infrastructure import InMemoryJobsRepository
 from hiresense.ingestion.infrastructure.jobs_repository import JobsRepository
 from hiresense.ingestion.infrastructure.models import IngestedJob  # noqa: F401 (registers table)
+from hiresense.shared.infrastructure.database import Base
 
 
 def _make_job(title: str = "SWE", company: str = "Acme", url: str = "https://x/1") -> NormalizedJob:

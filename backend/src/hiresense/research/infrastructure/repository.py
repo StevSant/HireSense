@@ -2,9 +2,9 @@ from __future__ import annotations
 
 from sqlalchemy import func, select
 
-from hiresense.shared.infrastructure import SqlRepository
 from hiresense.research.domain.models import CompanyResearch
 from hiresense.research.infrastructure.orm import CompanyResearchOrm
+from hiresense.shared.infrastructure import SqlRepository
 
 _CONTENT_FIELDS = (
     "company_name",

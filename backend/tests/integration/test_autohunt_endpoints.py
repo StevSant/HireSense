@@ -122,4 +122,9 @@ async def test_second_run_empty_and_watermark_chains():
         latest = (await c.get("/autohunt/digests/latest")).json()
         assert latest["job_count"] == 0
         listed = (await c.get("/autohunt/digests?limit=10")).json()
-        assert len(listed) == 2
+        assert len(listed["items"]) == 2
+        assert listed["total"] == 2
+        # The second page reaches the older digest a bare limit could not.
+        older = (await c.get("/autohunt/digests?limit=1&offset=1")).json()
+        assert older["total"] == 2
+        assert older["items"][0]["id"] == listed["items"][1]["id"]

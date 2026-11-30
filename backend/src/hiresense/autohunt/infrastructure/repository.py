@@ -47,9 +47,17 @@ class DigestRepository(SqlRepository):
         stmt = select(DigestOrm).order_by(DigestOrm.created_at.desc()).limit(1)
         return self._select_one(stmt, _to_domain)
 
-    def list_recent(self, limit: int, sort: str | None = None) -> list[Digest]:
-        stmt = select(DigestOrm).order_by(_digest_order_by(sort)).limit(limit)
+    def list_recent(self, limit: int, sort: str | None = None, offset: int = 0) -> list[Digest]:
+        stmt = (
+            select(DigestOrm)
+            .order_by(_digest_order_by(sort), DigestOrm.id)
+            .limit(limit)
+            .offset(offset)
+        )
         return self._select_all(stmt, _to_domain)
+
+    def count(self) -> int:
+        return self._count(select(DigestOrm))
 
     def prune_older_than(self, cutoff: datetime) -> int:
         with self._session_factory() as session:

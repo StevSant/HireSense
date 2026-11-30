@@ -40,8 +40,11 @@ class _Repo:
                 return d
         raise RuntimeError(f"draft {d.id} was never claimed")
 
-    def list(self, limit):
-        return self.added[:limit]
+    def list(self, limit, offset=0):
+        return self.added[offset : offset + limit]
+
+    def count(self):
+        return len(self.added)
 
     def exists_for_job(self, job_id):
         return False
@@ -110,8 +113,11 @@ async def test_run_now_returns_202_and_drafts_in_background():
 
         lst = await client.get("/autopilot/drafts")
         assert lst.status_code == 200
-        assert len(lst.json()) == 1
-        assert lst.json()[0]["status"] == "drafted"
+        body = lst.json()
+        assert body["total"] == 1
+        assert body["limit"] == 20 and body["offset"] == 0
+        assert len(body["items"]) == 1
+        assert body["items"][0]["status"] == "drafted"
 
 
 @pytest.mark.asyncio

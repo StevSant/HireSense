@@ -4,13 +4,14 @@ import asyncio
 import logging
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends
 from fastapi.responses import JSONResponse
 
 from hiresense.autopilot.api.dependencies import get_autopilot_provider
 from hiresense.autopilot.api.provider import AutopilotProvider
 from hiresense.autopilot.domain import AutopilotDraft, AutopilotPipelineService
 from hiresense.identity.api.dependencies import require_admin, require_auth
+from hiresense.shared.kernel import Page, PageParams, make_page_params
 
 logger = logging.getLogger(__name__)
 
@@ -19,6 +20,12 @@ router = APIRouter(prefix="/autopilot", tags=["autopilot"], dependencies=[Depend
 # Holds references to fire-and-forget run-now tasks so they aren't garbage
 # collected mid-execution (a well-known asyncio.create_task gotcha).
 _background_tasks: set[asyncio.Task[Any]] = set()
+
+# Drafts are a recent-activity feed: keep the historical 20-row default and
+# 100-row ceiling rather than the stock list page size.
+_draft_page_params = make_page_params(
+    default_setting=None, maximum_setting=None, fallback_default=20, fallback_maximum=100
+)
 
 
 async def _run_and_log_failures(service: AutopilotPipelineService) -> None:
@@ -33,12 +40,14 @@ async def _run_and_log_failures(service: AutopilotPipelineService) -> None:
         logger.exception("Autopilot manual run failed")
 
 
-@router.get("/drafts", response_model=list[AutopilotDraft])
+@router.get("/drafts", response_model=Page[AutopilotDraft])
 def list_drafts(
     provider: Annotated[AutopilotProvider, Depends(get_autopilot_provider)],
-    limit: int = Query(default=20, ge=1, le=100),
-) -> list[AutopilotDraft]:
-    return provider.get_repo().list(limit)
+    page: Annotated[PageParams, Depends(_draft_page_params)],
+) -> Page[AutopilotDraft]:
+    repo = provider.get_repo()
+    rows = repo.list(page.limit, page.offset)
+    return Page[AutopilotDraft].of(rows, total=repo.count(), params=page)
 
 
 @router.post("/run", status_code=202)

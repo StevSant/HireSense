@@ -18,6 +18,7 @@ from hiresense.submission.domain.agent_action import (
 )
 from hiresense.submission.domain.agent_context import AgentContext
 from hiresense.submission.domain.answer_source import AnswerSource
+from hiresense.submission.domain.attempt_not_escalated import AttemptNotEscalated
 from hiresense.submission.domain.attempt_not_leased import AttemptNotLeased
 from hiresense.submission.domain.mechanical_event_kinds import MECHANICAL_EVENT_KINDS
 from hiresense.submission.domain.page_observation import PageObservation
@@ -168,15 +169,22 @@ class SubmissionService:
         )
 
     def heartbeat(self, attempt_id: uuid.UUID) -> SubmissionAttempt | None:
-        attempt = self._repo.get(attempt_id)
-        if attempt is None:
-            return None
-        now = self._clock()
-        return self._repo.update(
-            attempt.model_copy(
-                update={"lease_expires_at": now + timedelta(seconds=self._lease_seconds)}
-            )
+        """Extend the lease of an attempt a runner still holds.
+
+        None when the attempt does not exist. Refused with AttemptNotLeased,
+        changing nothing, when it is not claimed or in progress: a human
+        resumed or abandoned it, or the sweep moved it, and the runner must
+        stop rather than keep a lease alive on an attempt that is no longer
+        its own.
+        """
+        renewed = self._repo.renew_lease(
+            attempt_id, lease_expires_at=self._clock() + timedelta(seconds=self._lease_seconds)
         )
+        if renewed is not None:
+            return renewed
+        if self._repo.get(attempt_id) is None:
+            return None
+        raise AttemptNotLeased(attempt_id)
 
     def record_submit_intent(self, attempt_id: uuid.UUID, *, selector: str) -> SubmissionAttempt:
         """The submit checkpoint: the runner is about to click a LIVE submit.
@@ -424,13 +432,24 @@ class SubmissionService:
         The write-back is the point: the same question must not escalate twice.
         It is skipped for runner-reported escalations, which ask no question.
 
-        An attempt that escalated after a live submit click may already be with
-        the employer, and re-queuing it fills and submits the form again. That
-        is refused with ResubmitConfirmationRequired unless `confirm_resubmit`
-        says a human checked and wants it sent again.
+        Only an escalated attempt can be resumed (AttemptNotEscalated
+        otherwise): on a claimed or in-progress one, re-queuing would wipe the
+        submit checkpoint while its runner may still click.
+
+        An attempt that escalated after a live submit click -- or after its
+        runner recorded the submit checkpoint, which means the click may have
+        happened -- may already be with the employer, and re-queuing it fills
+        and submits the form again. That is refused with
+        ResubmitConfirmationRequired unless `confirm_resubmit` says a human
+        checked and wants it sent again.
         """
         attempt = self._require(attempt_id)
-        if attempt.evidence.get(SUBMIT_CLICKED_KEY) and not confirm_resubmit:
+        if attempt.status is not SubmissionStatus.ESCALATED:
+            raise AttemptNotEscalated(attempt_id, attempt.status)
+        may_have_been_sent = attempt.evidence.get(SUBMIT_CLICKED_KEY) or attempt.evidence.get(
+            SUBMIT_INTENT_KEY
+        )
+        if may_have_been_sent and not confirm_resubmit:
             raise ResubmitConfirmationRequired(attempt_id)
         if attempt.evidence.get(_ESCALATED_BY_KEY) == _RUNNER:
             pairs: list[tuple[str, str]] = []

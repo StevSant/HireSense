@@ -7,6 +7,7 @@ from hiresense.submission.domain import (
     SUBMIT_CLICKED_KEY,
     SUBMIT_INTENT_KEY,
     AnswerSource,
+    AttemptNotEscalated,
     AttemptNotLeased,
     EscalateAction,
     FieldAnswer,
@@ -79,6 +80,15 @@ class _Repo:
         )
         self.rows[attempt_id] = stamped
         return stamped
+
+    def renew_lease(self, attempt_id, *, lease_expires_at):
+        attempt = self.rows.get(attempt_id)
+        leased = (SubmissionStatus.CLAIMED, SubmissionStatus.IN_PROGRESS)
+        if attempt is None or attempt.status not in leased:
+            return None
+        renewed = attempt.model_copy(update={"lease_expires_at": lease_expires_at})
+        self.rows[attempt_id] = renewed
+        return renewed
 
     def lease(self, runner_id, capacity, lease_seconds, now):
         return []
@@ -249,9 +259,10 @@ async def test_resume_still_requeues_when_the_write_back_fails():
 
 
 async def test_resume_ignores_blank_answers():
-    bank = _Bank()
-    svc = _svc(bank=bank)
+    repo, bank = _Repo(), _Bank()
+    svc = _svc(repo, bank=bank)
     attempt = _enqueue(svc)
+    repo.update(attempt.model_copy(update={"status": SubmissionStatus.ESCALATED}))
     await svc.resume(attempt.id, {"Q": "   "})
     assert bank.remembered == []
 
@@ -520,3 +531,89 @@ async def test_resume_of_a_server_escalation_teaches_the_bank_the_question():
     [question] = repo.get(attempt.id).escalated_fields
     await svc.resume(attempt.id, {question: "70000 EUR"})
     assert bank.remembered == [("Desired salary", "70000 EUR")]
+
+
+# --- #275: resume and heartbeat status guards -------------------------------
+
+
+@pytest.mark.parametrize(
+    "status",
+    [
+        SubmissionStatus.QUEUED,
+        SubmissionStatus.CLAIMED,
+        SubmissionStatus.IN_PROGRESS,
+        SubmissionStatus.SUBMITTED,
+        SubmissionStatus.ABANDONED,
+    ],
+)
+async def test_resume_is_refused_unless_the_attempt_is_escalated(status):
+    repo, bank = _Repo(), _Bank()
+    svc = _svc(repo, bank=bank)
+    attempt = repo.update(_enqueue(svc).model_copy(update={"status": status}))
+    with pytest.raises(AttemptNotEscalated):
+        await svc.resume(attempt.id, {"Q": "A"}, confirm_resubmit=True)
+    # Refused means untouched, and nothing is taught to the answer bank.
+    assert repo.get(attempt.id) == attempt
+    assert bank.remembered == []
+
+
+async def test_resume_of_an_in_progress_attempt_keeps_its_checkpoint():
+    """The #275 hole: an in-progress attempt with a submit checkpoint (its runner
+    may be about to click) must not be re-queued, even with confirmation."""
+    repo = _Repo()
+    svc = _svc(repo)
+    attempt = _leased(repo, svc)
+    svc.record_submit_intent(attempt.id, selector="#go")
+    with pytest.raises(AttemptNotEscalated):
+        await svc.resume(attempt.id, {}, confirm_resubmit=True)
+    stored = repo.get(attempt.id)
+    assert stored.status is SubmissionStatus.IN_PROGRESS
+    assert stored.evidence[SUBMIT_INTENT_KEY]
+
+
+async def test_resume_with_only_the_submit_checkpoint_needs_confirmation():
+    """`submit_intent_at` alone (no `submit_clicked`) still means the click may
+    have happened, so the resubmit guard applies."""
+    repo = _Repo()
+    svc = _svc(repo)
+    attempt = _enqueue(svc)
+    repo.update(
+        attempt.model_copy(
+            update={
+                "status": SubmissionStatus.ESCALATED,
+                "evidence": {SUBMIT_INTENT_KEY: "2026-11-30T10:00:00+00:00"},
+            }
+        )
+    )
+    with pytest.raises(ResubmitConfirmationRequired):
+        await svc.resume(attempt.id, {})
+    assert repo.get(attempt.id).status is SubmissionStatus.ESCALATED
+    resumed = await svc.resume(attempt.id, {}, confirm_resubmit=True)
+    assert resumed.status is SubmissionStatus.QUEUED
+    assert SUBMIT_INTENT_KEY not in resumed.evidence
+
+
+def test_heartbeat_extends_a_held_lease():
+    repo = _Repo()
+    svc = _svc(repo)
+    attempt = _leased(repo, svc)
+    beat = svc.heartbeat(attempt.id)
+    assert beat.lease_expires_at > attempt.lease_expires_at
+    assert beat.status is SubmissionStatus.IN_PROGRESS
+
+
+@pytest.mark.parametrize(
+    "status",
+    [SubmissionStatus.QUEUED, SubmissionStatus.ESCALATED, SubmissionStatus.ABANDONED],
+)
+def test_heartbeat_on_an_attempt_no_runner_holds_changes_nothing(status):
+    repo = _Repo()
+    svc = _svc(repo)
+    attempt = repo.update(_leased(repo, svc).model_copy(update={"status": status}))
+    with pytest.raises(AttemptNotLeased):
+        svc.heartbeat(attempt.id)
+    assert repo.get(attempt.id) == attempt
+
+
+def test_heartbeat_on_a_missing_attempt_returns_none():
+    assert _svc().heartbeat(uuid.uuid4()) is None

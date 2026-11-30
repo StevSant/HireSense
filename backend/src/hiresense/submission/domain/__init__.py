@@ -10,6 +10,7 @@ from hiresense.submission.domain.agent_action import (
 )
 from hiresense.submission.domain.agent_context import AgentContext
 from hiresense.submission.domain.answer_source import AnswerSource
+from hiresense.submission.domain.attempt_not_escalated import AttemptNotEscalated
 from hiresense.submission.domain.attempt_not_leased import AttemptNotLeased
 from hiresense.submission.domain.field_answer import FieldAnswer
 from hiresense.submission.domain.form_agent_service import FormAgentService
@@ -36,6 +37,7 @@ __all__ = [
     "AgentAction",
     "AgentContext",
     "AnswerSource",
+    "AttemptNotEscalated",
     "AttemptNotLeased",
     "ClickAction",
     "DoneAction",

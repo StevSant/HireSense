@@ -20,6 +20,7 @@ from hiresense.submission.api.schemas import (
 )
 from hiresense.submission.domain import (
     AgentContext,
+    AttemptNotEscalated,
     AttemptNotLeased,
     ResubmitConfirmationRequired,
     SubmissionAttempt,
@@ -103,7 +104,13 @@ def heartbeat(
     attempt_id: uuid.UUID,
     provider: Annotated[SubmissionProvider, Depends(get_submission_provider)],
 ) -> SubmissionAttempt:
-    attempt = provider.get_service().heartbeat(attempt_id)
+    """Extend the runner's lease. 409 means the attempt is no longer claimed or
+    in progress (resumed, abandoned, escalated or swept): nothing was changed
+    and the runner must stop working on it."""
+    try:
+        attempt = provider.get_service().heartbeat(attempt_id)
+    except AttemptNotLeased as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     if attempt is None:
         raise HTTPException(status_code=404, detail="Submission attempt not found")
     return attempt
@@ -154,7 +161,7 @@ async def resume(
         return await provider.get_service().resume(
             attempt_id, body.answers, confirm_resubmit=body.confirm_resubmit
         )
-    except ResubmitConfirmationRequired as exc:
+    except (AttemptNotEscalated, ResubmitConfirmationRequired) as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc

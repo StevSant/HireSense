@@ -246,3 +246,22 @@ def test_escalate_expired_submits_ignores_live_and_unmarked_leases(repo):
     assert plain.id not in [a.id for a in escalated]
     assert repo.expire_leases(later, max_attempts=5) == 1
     assert repo.get(plain.id).status is SubmissionStatus.QUEUED
+
+
+def test_renew_lease_only_touches_a_held_lease(repo):
+    """#275: the heartbeat write is conditional and writes only the expiry."""
+    created = repo.create(_attempt())
+    now = datetime.now(timezone.utc)
+    later = now + timedelta(seconds=600)
+    assert repo.renew_lease(created.id, lease_expires_at=later) is None  # queued
+
+    repo.lease("runner-a", capacity=1, lease_seconds=60, now=now)
+    renewed = repo.renew_lease(created.id, lease_expires_at=later)
+    assert renewed.lease_expires_at.replace(tzinfo=timezone.utc) == later
+    assert renewed.status is SubmissionStatus.CLAIMED
+    assert renewed.runner_id == "runner-a"
+
+    escalated = repo.update(renewed.model_copy(update={"status": SubmissionStatus.ESCALATED}))
+    assert repo.renew_lease(created.id, lease_expires_at=later + timedelta(hours=1)) is None
+    assert repo.get(created.id) == escalated
+    assert repo.renew_lease(uuid.uuid4(), lease_expires_at=later) is None

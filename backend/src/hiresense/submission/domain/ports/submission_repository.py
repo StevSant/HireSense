@@ -44,6 +44,14 @@ class SubmissionRepository(Protocol):
         None when that does not hold (or the attempt does not exist)."""
         ...
 
+    def renew_lease(
+        self, attempt_id: uuid.UUID, *, lease_expires_at: datetime
+    ) -> SubmissionAttempt | None:
+        """Atomically move the lease expiry, only if the attempt is claimed or
+        in progress. Touches nothing else. None when that does not hold (or
+        the attempt does not exist)."""
+        ...
+
     def escalate_expired_submits(self, now: datetime, *, reason: str) -> list[SubmissionAttempt]:
         """Escalate every expired lease that carries the submit checkpoint,
         marking it `submit_clicked`. Returns the escalated attempts."""

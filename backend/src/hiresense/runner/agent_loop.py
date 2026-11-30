@@ -8,6 +8,7 @@ from urllib.parse import urldefrag
 from hiresense.runner.browser_driver import BrowserDriver
 from hiresense.runner.dom_serializer import serialize_dom
 from hiresense.runner.fingerprint_matches import fingerprint_matches
+from hiresense.runner.lease_lost_error import LeaseLostError
 from hiresense.runner.target_verification_error import TargetVerificationError
 
 logger = logging.getLogger(__name__)
@@ -87,7 +88,14 @@ class AgentLoop:
             except TargetVerificationError as exc:
                 await self._escalate(attempt_id, exc)
                 return
-            await self._client.heartbeat(attempt_id)
+            try:
+                await self._client.heartbeat(attempt_id)
+            except LeaseLostError as exc:
+                # A human resumed or abandoned the attempt, or the sweep moved
+                # it: it is no longer ours. Stop without touching the page or
+                # reporting an outcome -- the server already owns its state.
+                logger.warning("runner: stopping attempt %s: %s", attempt_id, exc)
+                return
 
         logger.warning("runner: attempt %s hit the %d-step ceiling", attempt_id, self._max_steps)
         await self._client.complete(

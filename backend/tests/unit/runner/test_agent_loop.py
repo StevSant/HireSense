@@ -1,4 +1,7 @@
-from hiresense.runner import AgentLoop, serialize_dom
+import httpx
+import pytest
+
+from hiresense.runner import AgentLoop, LeaseLostError, SubmissionClient, serialize_dom
 
 # Every selector the scripted actions below target, so the pre-action target
 # check finds each one exactly once with a matching label and type.
@@ -183,3 +186,50 @@ async def test_observation_sent_to_the_server_is_sanitized():
     client = _Client([{"kind": "submit", "selector": "#go", "dry_run": True}])
     await AgentLoop(client, driver, max_steps=5, submit_settle_ms=0).run(_attempt())
     assert "alert(" not in client.observations[0]["page_text"]
+
+
+class _LeaseLostClient(_Client):
+    async def heartbeat(self, attempt_id):
+        self.heartbeats += 1
+        raise LeaseLostError(attempt_id, 409)
+
+
+async def test_a_lost_lease_stops_the_run_without_reporting():
+    """#275: a 409 heartbeat (resumed, abandoned or swept) means stop, not proceed."""
+    driver = _Driver()
+    client = _LeaseLostClient(
+        [
+            {"kind": "click", "selector": "#next"},
+            {"kind": "submit", "selector": "#go", "dry_run": False},
+        ]
+    )
+    await AgentLoop(client, driver, max_steps=5, submit_settle_ms=0).run(_attempt())
+    assert client.heartbeats == 1
+    assert len(client.observations) == 1
+    assert ("click", "#go") not in driver.calls
+    # The attempt is no longer ours: no outcome is reported over the server's state.
+    assert client.completed is None
+
+
+def _http_client(status_code):
+    client = SubmissionClient("http://t", token="")
+    client._http = httpx.AsyncClient(
+        base_url="http://t",
+        transport=httpx.MockTransport(lambda request: httpx.Response(status_code, json={})),
+    )
+    return client
+
+
+@pytest.mark.parametrize("status_code", [404, 409])
+async def test_client_heartbeat_raises_when_the_lease_is_gone(status_code):
+    client = _http_client(status_code)
+    with pytest.raises(LeaseLostError):
+        await client.heartbeat("a1")
+    await client.aclose()
+
+
+@pytest.mark.parametrize("status_code", [200, 500, 503])
+async def test_client_heartbeat_tolerates_a_missed_beat(status_code):
+    client = _http_client(status_code)
+    await client.heartbeat("a1")
+    await client.aclose()

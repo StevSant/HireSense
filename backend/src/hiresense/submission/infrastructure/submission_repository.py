@@ -247,6 +247,29 @@ class SubmissionRepositoryImpl(SqlRepository):
             session.commit()
             return _to_domain(row)
 
+    def renew_lease(
+        self, attempt_id: uuid.UUID, *, lease_expires_at: datetime
+    ) -> SubmissionAttempt | None:
+        """A heartbeat: extend the lease of an attempt a runner still holds.
+
+        The status check and the write share one locked read, and only the
+        expiry is written, so a heartbeat racing a resume or an abandon can
+        neither overwrite the new status nor stretch a lease that is gone.
+        """
+        with self._session_factory() as session:
+            stmt = (
+                select(SubmissionAttemptOrm)
+                .where(SubmissionAttemptOrm.id == attempt_id)
+                .where(SubmissionAttemptOrm.status.in_(_LEASED))
+                .with_for_update()
+            )
+            row = session.scalars(stmt).first()
+            if row is None:
+                return None
+            row.lease_expires_at = lease_expires_at
+            session.commit()
+            return _to_domain(row)
+
     def append_event(self, event: SubmissionEvent) -> SubmissionEvent:
         row = SubmissionEventOrm(
             attempt_id=event.attempt_id,

@@ -22,6 +22,7 @@ from hiresense.submission.api.schemas import (
 )
 from hiresense.submission.domain import (
     AgentContext,
+    AttemptChangedWhileResuming,
     AttemptNotEscalated,
     AttemptNotFound,
     AttemptNotLeased,
@@ -195,12 +196,20 @@ async def resume(
     body: ResumeRequest,
     provider: Annotated[SubmissionProvider, Depends(get_submission_provider)],
 ) -> SubmissionAttempt:
-    """Supply the answers the agent could not ground, and re-queue the attempt."""
+    """Supply the answers the agent could not ground, and re-queue the attempt.
+
+    409 when it cannot be resumed now: it is not escalated, it may already
+    have been submitted and `confirm_resubmit` is missing, or it changed while
+    being resumed (refresh and retry). The detail says which."""
     try:
         return await provider.get_service().resume(
             attempt_id, body.answers, confirm_resubmit=body.confirm_resubmit
         )
-    except (AttemptNotEscalated, ResubmitConfirmationRequired) as exc:
+    except (
+        AttemptChangedWhileResuming,
+        AttemptNotEscalated,
+        ResubmitConfirmationRequired,
+    ) as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc

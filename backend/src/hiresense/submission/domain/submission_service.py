@@ -18,6 +18,9 @@ from hiresense.submission.domain.agent_action import (
 )
 from hiresense.submission.domain.agent_context import AgentContext
 from hiresense.submission.domain.answer_source import AnswerSource
+from hiresense.submission.domain.attempt_changed_while_resuming import (
+    AttemptChangedWhileResuming,
+)
 from hiresense.submission.domain.attempt_not_escalated import AttemptNotEscalated
 from hiresense.submission.domain.attempt_not_found import AttemptNotFound
 from hiresense.submission.domain.attempt_not_leased import AttemptNotLeased
@@ -621,7 +624,10 @@ class SubmissionService:
         report changed its evidence), the guards are re-run on the fresh row
         and the write is retried once. A row that newly says the form may
         have been submitted is refused even with `confirm_resubmit`: the
-        human confirmed without knowing that.
+        human confirmed without knowing that. A row that is still escalated
+        but changed again after the retry is refused with
+        AttemptChangedWhileResuming: nothing was re-queued, and the human
+        should refresh and resume again.
         """
         for _ in range(2):
             written = self._repo.update_if_status(
@@ -636,7 +642,7 @@ class SubmissionService:
             self._check_resumable(attempt_id, attempt, confirm_resubmit=confirm_resubmit)
             if attempt.may_have_been_submitted and not seen.may_have_been_submitted:
                 raise ResubmitConfirmationRequired(attempt_id)
-        raise AttemptNotEscalated(attempt_id, attempt.status)
+        raise AttemptChangedWhileResuming(attempt_id)
 
     @staticmethod
     def _requeued(attempt: SubmissionAttempt) -> SubmissionAttempt:

@@ -402,3 +402,34 @@ async def test_observe_on_a_missing_attempt_is_still_404(harness):
             json={"observation": {"url": "https://x.test", "title": "t", "fields": []}},
         )
     assert resp.status_code == 404
+
+
+async def test_resume_that_keeps_racing_a_change_is_a_409_asking_to_retry(harness):
+    build, repo, _ = harness
+    app, service = build()
+
+    class _Racing:
+        """Rewrites the evidence before every compare-and-set."""
+
+        def __init__(self, inner):
+            self._inner = inner
+            self._n = 0
+
+        def __getattr__(self, name):
+            return getattr(self._inner, name)
+
+        def update_if_status(self, attempt, **kw):
+            self._n += 1
+            current = self._inner.get(attempt.id)
+            self._inner.update(current.model_copy(update={"evidence": {"n": self._n}}))
+            return self._inner.update_if_status(attempt, **kw)
+
+    service._repo = _Racing(repo)
+    async with _client(app) as client:
+        created = await client.post("/submission/enqueue", json=_enqueue_body())
+        attempt_id = uuid.UUID(created.json()["id"])
+        repo.update(repo.get(attempt_id).model_copy(update={"status": SubmissionStatus.ESCALATED}))
+        resp = await client.post(f"/submission/attempts/{attempt_id}/resume", json={"answers": {}})
+    assert resp.status_code == 409
+    assert "changed while you were resuming" in resp.json()["detail"]
+    assert repo.get(attempt_id).status is SubmissionStatus.ESCALATED

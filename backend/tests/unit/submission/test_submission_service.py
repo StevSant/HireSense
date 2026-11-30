@@ -9,6 +9,7 @@ from hiresense.submission.domain import (
     SUBMIT_INTENT_KEY,
     UNLABELLED_FIELDS_QUESTION_PREFIX,
     AnswerSource,
+    AttemptChangedWhileResuming,
     AttemptNotEscalated,
     AttemptNotFound,
     AttemptNotLeased,
@@ -965,3 +966,26 @@ async def test_a_malformed_agent_action_escalates_with_a_reason():
 async def test_a_missing_attempt_raises_attempt_not_found():
     with pytest.raises(AttemptNotFound):
         await _svc().observe(uuid.uuid4(), observation=None, context=None, lease_token=_TOKEN)
+
+
+# --- #277: a resume that keeps losing the race says so ----------------------
+
+
+async def test_resume_that_keeps_racing_a_change_asks_to_refresh_and_retry():
+    """Still escalated, but rewritten before each compare-and-set: not
+    AttemptNotEscalated (it is), but a distinct "changed, retry" refusal."""
+    repo = _RacingRepo()
+    svc = _svc(repo)
+    attempt = _escalated(repo, svc, evidence={"reason": "v0"})
+    versions = iter(range(1, 10))
+
+    def bump():
+        stored = repo.get(attempt.id)
+        repo.update(stored.model_copy(update={"evidence": {"reason": f"v{next(versions)}"}}))
+        repo.before_write = bump
+
+    repo.before_write = bump
+    with pytest.raises(AttemptChangedWhileResuming) as refused:
+        await svc.resume(attempt.id, {})
+    assert "Refresh the review queue and try again" in str(refused.value)
+    assert repo.get(attempt.id).status is SubmissionStatus.ESCALATED

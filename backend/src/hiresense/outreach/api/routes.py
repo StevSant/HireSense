@@ -4,7 +4,6 @@ import uuid
 
 from fastapi import APIRouter, Depends, HTTPException
 
-from hiresense.shared.kernel import Page, PageParams, get_wide_page_params
 from hiresense.identity.api.dependencies import enforce_expensive_rate_limit, require_auth
 from hiresense.outreach.api.dependencies import get_outreach_service
 from hiresense.outreach.api.schemas import (
@@ -21,6 +20,7 @@ from hiresense.outreach.domain import (
     RecipientNotAllowedError,
 )
 from hiresense.outreach.domain.message_generator import OutreachUnavailableError
+from hiresense.shared.kernel import Page, PageParams, get_wide_page_params
 
 router = APIRouter(prefix="/outreach", tags=["outreach"], dependencies=[Depends(require_auth)])
 

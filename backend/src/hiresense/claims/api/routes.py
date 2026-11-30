@@ -12,8 +12,8 @@ from hiresense.claims.api.schemas import (
 )
 from hiresense.claims.domain import CandidateClaimService
 from hiresense.claims.domain.models import ClaimVerificationStatus
-from hiresense.shared.kernel import Page, PageParams, get_wide_page_params
 from hiresense.identity.api.dependencies import require_auth
+from hiresense.shared.kernel import Page, PageParams, get_wide_page_params
 
 router = APIRouter(prefix="/claims", tags=["claims"], dependencies=[Depends(require_auth)])
 

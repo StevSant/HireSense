@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Response
 
-from hiresense.shared.kernel import Page, PageParams, get_wide_page_params
 from hiresense.identity.api.dependencies import require_auth
 from hiresense.preference.api.dependencies import get_preference_service
 from hiresense.preference.api.schemas import (
@@ -12,6 +11,7 @@ from hiresense.preference.api.schemas import (
 )
 from hiresense.preference.domain import PreferenceService
 from hiresense.preference.domain.explanation import PreferenceExplanation
+from hiresense.shared.kernel import Page, PageParams, get_wide_page_params
 
 router = APIRouter(prefix="/preference", tags=["preference"], dependencies=[Depends(require_auth)])
 

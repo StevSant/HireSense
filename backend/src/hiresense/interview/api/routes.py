@@ -4,7 +4,6 @@ import uuid as uuid_mod
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 
-from hiresense.shared.kernel import Page, PageParams, get_wide_page_params
 from hiresense.identity.api.dependencies import require_auth
 from hiresense.interview.api.dependencies import get_interview_prep_service, get_story_service
 from hiresense.interview.api.schemas import (
@@ -17,6 +16,7 @@ from hiresense.interview.api.schemas import (
 )
 from hiresense.interview.domain.models import Competency
 from hiresense.interview.domain.services import InterviewPrepService, StoryService
+from hiresense.shared.kernel import Page, PageParams, get_wide_page_params
 
 router = APIRouter(prefix="/interview", tags=["interview"], dependencies=[Depends(require_auth)])
 

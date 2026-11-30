@@ -7,7 +7,6 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile, status
 from pydantic import BaseModel
 
-from hiresense.shared.kernel import Page, PageParams, get_wide_page_params
 from hiresense.identity.api.dependencies import require_auth
 from hiresense.network.api.dependencies import get_contacts_repository, get_import_service
 from hiresense.network.domain import (
@@ -17,6 +16,7 @@ from hiresense.network.domain import (
     normalize_company,
 )
 from hiresense.network.ports import ContactsRepositoryPort
+from hiresense.shared.kernel import Page, PageParams, get_wide_page_params
 
 router = APIRouter(
     prefix="/network",

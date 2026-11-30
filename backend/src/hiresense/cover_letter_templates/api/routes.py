@@ -11,8 +11,8 @@ from hiresense.cover_letter_templates.api.schemas import (
 )
 from hiresense.cover_letter_templates.domain.models import CoverLetterTemplate
 from hiresense.cover_letter_templates.domain.services import CoverLetterTemplateService
-from hiresense.shared.kernel import Page, PageParams, get_wide_page_params
 from hiresense.identity.api.dependencies import require_auth
+from hiresense.shared.kernel import Page, PageParams, get_wide_page_params
 
 router = APIRouter(
     prefix="/cover-letter-templates",

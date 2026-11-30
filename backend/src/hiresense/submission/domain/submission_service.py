@@ -465,10 +465,7 @@ class SubmissionService:
         attempt = self._require(attempt_id)
         if attempt.status is not SubmissionStatus.ESCALATED:
             raise AttemptNotEscalated(attempt_id, attempt.status)
-        may_have_been_sent = attempt.evidence.get(SUBMIT_CLICKED_KEY) or attempt.evidence.get(
-            SUBMIT_INTENT_KEY
-        )
-        if may_have_been_sent and not confirm_resubmit:
+        if attempt.may_have_been_submitted and not confirm_resubmit:
             raise ResubmitConfirmationRequired(attempt_id)
         if attempt.evidence.get(_ESCALATED_BY_KEY) == _RUNNER:
             pairs: list[tuple[str, str]] = []

@@ -52,9 +52,11 @@ class BrowserDriver(Protocol):
         """True once `selector` matches nothing, within the confirm window.
 
         Called after a live submit click. The control leaving the DOM --
-        navigation to a confirmation page, or the form being replaced -- is the
-        evidence the submission landed. False (or an error) means it could not
-        be confirmed, and the loop escalates.
+        navigation to a confirmation page, or the form being replaced -- is
+        necessary but NOT sufficient evidence the submission landed: an SPA may
+        swap it for a spinner and re-render the form. The loop follows up with
+        its own settle-and-recheck. False (or an error) means it could not be
+        confirmed, and the loop escalates.
         """
         ...
 

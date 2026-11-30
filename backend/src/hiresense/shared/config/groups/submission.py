@@ -41,6 +41,11 @@ class SubmissionSettings(BaseSettings):
     # control to leave the page (navigation or the form being replaced). Still
     # there after this -> the attempt escalates instead of reporting success.
     apply_agent_submit_confirm_ms: int = Field(default=15000, ge=100, le=120000)
+    # Once the submit control has left the page, how long to wait before checking
+    # that it STAYED gone. An SPA that swaps the button for a spinner and then
+    # re-renders the form with errors must not be reported as submitted. Unless
+    # the URL changed, the form's other fields must be gone too after this.
+    apply_agent_submit_settle_ms: int = Field(default=1500, ge=100, le=30000)
     # Dry run: fill everything, capture evidence, but DO NOT click submit.
     # Ships ON. Turn off only after reviewing the audit tape of a few real runs.
     apply_agent_dry_run: bool = True

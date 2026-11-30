@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import asyncio
 import logging
 from typing import Any
+from urllib.parse import urldefrag
 
 from hiresense.runner.browser_driver import BrowserDriver
 from hiresense.runner.dom_serializer import serialize_dom
@@ -15,6 +17,11 @@ EVIDENCE_TEXT_CHARS = 600
 
 # How much of a label to quote back in a target-mismatch escalation reason.
 MISMATCH_LABEL_CHARS = 80
+
+# Evidence key telling the server that a live submit click happened before this
+# escalation. The server refuses to re-run such an attempt without an explicit
+# confirmation, because the application may already have been sent.
+SUBMIT_CLICKED_KEY = "submit_clicked"
 
 
 class AgentLoop:
@@ -30,10 +37,18 @@ class AgentLoop:
     observed (see `_verify_target`), and escalates when it cannot.
     """
 
-    def __init__(self, client: Any, driver: BrowserDriver, *, max_steps: int) -> None:
+    def __init__(
+        self,
+        client: Any,
+        driver: BrowserDriver,
+        *,
+        max_steps: int,
+        submit_settle_ms: int,
+    ) -> None:
         self._client = client
         self._driver = driver
         self._max_steps = max_steps
+        self._submit_settle_ms = submit_settle_ms
 
     async def run(self, attempt: dict) -> None:
         attempt_id = attempt["id"]
@@ -207,8 +222,10 @@ class AgentLoop:
         await self._verify_target(selector, observed)
         doubt = None
         if not dry_run:
+            pre_click_url = await self._driver.url()
+            form_selectors = [s for s in observed if s and s != selector]
             await self._driver.click(selector)
-            doubt = await self._post_submit_doubt(selector)
+            doubt = await self._post_submit_doubt(selector, pre_click_url, form_selectors)
 
         evidence = {
             "dry_run": dry_run,
@@ -218,27 +235,28 @@ class AgentLoop:
         }
         if doubt is not None:
             logger.warning("runner: attempt %s escalated after submit: %s", attempt_id, doubt)
-            evidence.update({"reason": doubt, "fields": [selector]})
+            evidence.update({"reason": doubt, "fields": [selector], SUBMIT_CLICKED_KEY: True})
             await self._client.complete(attempt_id, "escalated", evidence)
             return
         await self._client.complete(attempt_id, "submitted", evidence)
 
-    async def _post_submit_doubt(self, selector: str) -> str | None:
+    async def _post_submit_doubt(
+        self, selector: str, pre_click_url: str, form_selectors: list[str]
+    ) -> str | None:
         """Why the click may not have submitted, or None when it clearly did.
 
         Reporting every click as "submitted" hid two real outcomes: a form that
         stayed put (validation errors, an invisible captcha rejecting the token)
         and a challenge that only appears once submit is pressed. Both now go
-        to a human instead. The submit control leaving the page -- navigation
-        to a confirmation page, or an SPA swapping the form for a thank-you --
-        is the signal that it landed; anything short of that is doubt.
+        to a human instead. Only a positive signal counts as landed (see
+        `_submit_landed`); anything short of that is doubt.
 
         The reason tells the reviewer to check the employer's site before
         resuming, because the application may in fact have gone through and
         resuming runs the form again.
         """
         try:
-            left_form = bool(await self._driver.control_detached(selector))
+            left_form = await self._submit_landed(selector, pre_click_url, form_selectors)
         except Exception:  # noqa: BLE001 - unverified means escalate, not report success
             logger.exception("runner: could not confirm the submit landed")
             left_form = False
@@ -257,3 +275,44 @@ class AgentLoop:
                 "resuming fills the form again."
             )
         return None
+
+    async def _submit_landed(
+        self, selector: str, pre_click_url: str, form_selectors: list[str]
+    ) -> bool:
+        """True only on a positive signal that the submission landed.
+
+        The submit control detaching is necessary but not enough: an SPA that
+        swaps the button for a spinner while the request is in flight detaches
+        it, then re-renders the form with validation or server errors. So after
+        the detach the loop waits a settle window and then requires:
+
+        - the submit control is STILL absent (a server-rendered error page at a
+          new URL brings it back, so this applies even when the URL changed); and
+        - either the URL changed from the pre-click URL (fragment ignored), or
+          every other field observed on the form is gone too.
+
+        Errors propagate; the caller reports them as doubt.
+        """
+        if not await self._driver.control_detached(selector):
+            return False
+        await asyncio.sleep(self._submit_settle_ms / 1000)
+        if await self._present(selector):
+            logger.info("runner: submit control %r came back after detaching", selector)
+            return False
+        if self._without_fragment(await self._driver.url()) != self._without_fragment(
+            pre_click_url
+        ):
+            return True
+        for field_selector in form_selectors:
+            if await self._present(field_selector):
+                logger.info("runner: form field %r still on the page after submit", field_selector)
+                return False
+        return True
+
+    async def _present(self, selector: str) -> bool:
+        """True when `selector` matches anything on the live page."""
+        return (await self._driver.describe_target(selector)).get("count") != 0
+
+    @staticmethod
+    def _without_fragment(url: str) -> str:
+        return urldefrag(url or "").url

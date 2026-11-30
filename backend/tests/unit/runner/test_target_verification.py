@@ -106,7 +106,7 @@ def _fill(*pairs):
 
 async def _run(driver, actions):
     client = _Client(actions)
-    await AgentLoop(client, driver, max_steps=5).run(_attempt())
+    await AgentLoop(client, driver, max_steps=5, submit_settle_ms=0).run(_attempt())
     return client
 
 

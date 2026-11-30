@@ -36,7 +36,12 @@ async def _drain() -> int:
         )
         await driver.start()
         try:
-            loop = AgentLoop(client, driver, max_steps=settings.apply_agent_max_steps)
+            loop = AgentLoop(
+                client,
+                driver,
+                max_steps=settings.apply_agent_max_steps,
+                submit_settle_ms=settings.apply_agent_submit_settle_ms,
+            )
             for attempt in attempts:
                 logger.info(
                     "runner: starting attempt %s -> %s (dry_run=%s)",

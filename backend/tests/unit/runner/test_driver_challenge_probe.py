@@ -96,14 +96,14 @@ async def test_driver_reported_challenge_reaches_the_server():
     """The HTML has no captcha marker at all; only the driver knows."""
     driver = _Driver(challenge=True)
     client = _Client([{"kind": "escalate", "reason": "captcha", "fields": []}])
-    await AgentLoop(client, driver, max_steps=3).run(_attempt())
+    await AgentLoop(client, driver, max_steps=3, submit_settle_ms=0).run(_attempt())
     assert client.observations[0]["captcha_detected"] is True
 
 
 async def test_clean_page_stays_clean():
     driver = _Driver(challenge=False)
     client = _Client([{"kind": "submit", "selector": "#go", "dry_run": True}])
-    await AgentLoop(client, driver, max_steps=3).run(_attempt())
+    await AgentLoop(client, driver, max_steps=3, submit_settle_ms=0).run(_attempt())
     assert client.observations[0]["captcha_detected"] is False
 
 
@@ -116,7 +116,7 @@ async def test_probe_failure_fails_closed():
     """
     driver = _Driver(boom=True)
     client = _Client([{"kind": "escalate", "reason": "unverified", "fields": []}])
-    await AgentLoop(client, driver, max_steps=3).run(_attempt())
+    await AgentLoop(client, driver, max_steps=3, submit_settle_ms=0).run(_attempt())
     assert client.observations[0]["captcha_detected"] is True
     assert client.completed is None
 
@@ -133,6 +133,6 @@ async def test_probe_is_skipped_when_the_html_already_shows_a_challenge():
 
     driver = _CaptchaHtmlDriver(challenge=False)
     client = _Client([{"kind": "escalate", "reason": "captcha", "fields": []}])
-    await AgentLoop(client, driver, max_steps=3).run(_attempt())
+    await AgentLoop(client, driver, max_steps=3, submit_settle_ms=0).run(_attempt())
     assert client.observations[0]["captcha_detected"] is True
     assert driver.probes == 0

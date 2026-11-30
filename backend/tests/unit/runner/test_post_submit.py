@@ -9,14 +9,42 @@ from hiresense.runner import AgentLoop, serialize_dom
 
 _PAGE = (
     "<html><head><title>Apply</title></head><body><form>"
+    '<label for="email">Email</label><input id="email" type="email">'
     '<button id="go" type="submit">Submit application</button>'
     "</form></body></html>"
 )
+_THANKS = "<html><body><h1>Thank you for applying</h1></body></html>"
+# The spinner swap (#265 review): the button is gone, but the form is still up.
+_SPINNER = (
+    "<html><body><form>"
+    '<label for="email">Email</label><input id="email" type="email">'
+    '<div class="spinner">Submitting...</div>'
+    "</form></body></html>"
+)
+_APPLY_URL = "https://x.test/apply"
+_THANKS_URL = "https://x.test/thanks"
 
 
 class _Driver:
-    def __init__(self, *, landed=True, challenge_after_click=False, boom=False):
-        self.landed = landed
+    """A page with a before-click and an after-click state.
+
+    `after_html` / `after_url` are what the page looks like once submit is
+    clicked; `describe_target` counts against whichever state is current, the
+    way the real browser would.
+    """
+
+    def __init__(
+        self,
+        *,
+        after_html=_THANKS,
+        after_url=_THANKS_URL,
+        detached=True,
+        challenge_after_click=False,
+        boom=False,
+    ):
+        self.after_html = after_html
+        self.after_url = after_url
+        self.detached = detached
         self.challenge_after_click = challenge_after_click
         self.boom = boom
         self.clicked = False
@@ -26,10 +54,10 @@ class _Driver:
         pass
 
     async def html(self):
-        return _PAGE
+        return self.after_html if self.clicked else _PAGE
 
     async def url(self):
-        return "https://x.test/thanks" if self.clicked else "https://x.test/apply"
+        return self.after_url if self.clicked else _APPLY_URL
 
     async def title(self):
         return "Apply"
@@ -45,20 +73,23 @@ class _Driver:
         pass
 
     async def text(self):
-        return "Please fix the errors below" if not self.landed else "Thank you"
+        return "Thank you" if self.after_html is _THANKS else "Please fix the errors below"
 
     async def challenge_present(self):
         return self.clicked and self.challenge_after_click
 
     async def describe_target(self, selector):
-        field = serialize_dom(_PAGE, url="https://x.test")["fields"][0]
-        return {"count": 1, "label": field["label"], "field_type": field["field_type"]}
+        fields = serialize_dom(await self.html(), url=await self.url())["fields"]
+        matches = [f for f in fields if f["selector"] == selector]
+        if len(matches) != 1:
+            return {"count": len(matches), "label": None, "field_type": None}
+        return {"count": 1, "label": matches[0]["label"], "field_type": matches[0]["field_type"]}
 
     async def control_detached(self, selector):
         self.calls.append(("detached?", selector))
         if self.boom:
             raise RuntimeError("cdp gone")
-        return self.landed
+        return self.detached
 
     async def close(self):
         pass
@@ -88,37 +119,77 @@ def _attempt():
 
 async def _submit(driver, *, dry_run=False):
     client = _Client([{"kind": "submit", "selector": "#go", "dry_run": dry_run}])
-    await AgentLoop(client, driver, max_steps=3).run(_attempt())
+    await AgentLoop(client, driver, max_steps=3, submit_settle_ms=0).run(_attempt())
     return client
 
 
-async def test_submit_that_leaves_the_page_is_reported_submitted():
-    driver = _Driver(landed=True)
+async def test_navigation_to_a_confirmation_page_is_reported_submitted():
+    driver = _Driver()
     client = await _submit(driver)
     status, evidence = client.completed
     assert status == "submitted"
-    assert evidence["final_url"] == "https://x.test/thanks"
+    assert evidence["final_url"] == _THANKS_URL
+    assert "submit_clicked" not in evidence
+
+
+async def test_spa_thank_you_on_the_same_url_is_reported_submitted():
+    """Form replaced in place: no URL change, but every observed field is gone."""
+    driver = _Driver(after_url=_APPLY_URL)
+    client = await _submit(driver)
+    assert client.completed[0] == "submitted"
+
+
+async def test_spinner_swap_then_rerendered_form_escalates():
+    """The button detached (spinner) and the form came back with errors."""
+    driver = _Driver(after_html=_PAGE, after_url=_APPLY_URL)
+    client = await _submit(driver)
+    status, evidence = client.completed
+    assert status == "escalated"
+    assert evidence["submit_clicked"] is True
+
+
+async def test_submit_gone_but_form_fields_still_up_escalates():
+    """No URL change and the form's other fields are still there: not landed."""
+    driver = _Driver(after_html=_SPINNER, after_url=_APPLY_URL)
+    client = await _submit(driver)
+    assert client.completed[0] == "escalated"
+    assert "did not leave the page" in client.completed[1]["reason"]
+
+
+async def test_fragment_only_url_change_is_not_a_navigation():
+    driver = _Driver(after_html=_SPINNER, after_url=_APPLY_URL + "#errors")
+    client = await _submit(driver)
+    assert client.completed[0] == "escalated"
+
+
+async def test_server_rendered_error_page_at_a_new_url_escalates():
+    """A POST that re-renders the form at a new URL brings the submit control back."""
+    driver = _Driver(after_html=_PAGE, after_url="https://x.test/apply/submit")
+    client = await _submit(driver)
+    assert client.completed[0] == "escalated"
 
 
 async def test_form_that_stays_put_escalates_instead_of_reporting_success():
-    driver = _Driver(landed=False)
+    driver = _Driver(after_html=_PAGE, after_url=_APPLY_URL, detached=False)
     client = await _submit(driver)
     status, evidence = client.completed
     assert status == "escalated"
     assert "did not leave the page" in evidence["reason"]
     assert "before resuming" in evidence["reason"]
     assert evidence["fields"] == ["#go"]
+    assert evidence["submit_clicked"] is True
     # The evidence a reviewer needs is still captured.
     assert evidence["confirmation_text"] == "Please fix the errors below"
     assert driver.calls.count(("click", "#go")) == 1
 
 
 async def test_challenge_after_the_click_escalates():
-    driver = _Driver(landed=True, challenge_after_click=True)
+    driver = _Driver(challenge_after_click=True)
     client = await _submit(driver)
     status, evidence = client.completed
     assert status == "escalated"
     assert "challenge" in evidence["reason"]
+    assert evidence["submit_clicked"] is True
 
 
 async def test_unconfirmable_submit_escalates():
@@ -128,7 +199,7 @@ async def test_unconfirmable_submit_escalates():
 
 
 async def test_dry_run_neither_clicks_nor_waits_for_confirmation():
-    driver = _Driver(landed=False)
+    driver = _Driver(detached=False)
     client = await _submit(driver, dry_run=True)
     assert driver.calls == []
     assert client.completed[0] == "submitted"

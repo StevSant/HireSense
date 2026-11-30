@@ -12,6 +12,7 @@ from hiresense.claims.api.schemas import (
 )
 from hiresense.claims.domain import CandidateClaimService
 from hiresense.claims.domain.models import ClaimVerificationStatus
+from hiresense.shared.kernel import Page, PageParams, get_wide_page_params
 from hiresense.identity.api.dependencies import require_auth
 
 router = APIRouter(prefix="/claims", tags=["claims"], dependencies=[Depends(require_auth)])
@@ -26,14 +27,18 @@ def create_claim(
     return CandidateClaimResponse.model_validate(claim)
 
 
-@router.get("", response_model=list[CandidateClaimResponse])
+@router.get("", response_model=Page[CandidateClaimResponse])
 def list_claims(
     verification_status: ClaimVerificationStatus | None = None,
+    page: PageParams = Depends(get_wide_page_params),
     service: CandidateClaimService = Depends(get_candidate_claim_service),
-) -> list[CandidateClaimResponse]:
-    return [
-        CandidateClaimResponse.model_validate(claim) for claim in service.list(verification_status)
-    ]
+) -> Page[CandidateClaimResponse]:
+    claims = service.list(verification_status, limit=page.limit, offset=page.offset)
+    return Page[CandidateClaimResponse].of(
+        [CandidateClaimResponse.model_validate(claim) for claim in claims],
+        total=service.count(verification_status),
+        params=page,
+    )
 
 
 @router.get("/{claim_id}", response_model=CandidateClaimResponse)

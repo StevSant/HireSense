@@ -24,15 +24,30 @@ def _to_domain(row: StoryOrm) -> Story:
     return Story.model_validate(row)
 
 
+def _filtered(competency: Competency | None):
+    stmt = select(StoryOrm)
+    if competency is not None:
+        stmt = stmt.where(StoryOrm.competency == competency.value)
+    return stmt
+
+
 class StoryRepository(SqlRepository):
     def get_by_id(self, id: uuid.UUID) -> Story | None:
         return self._get_by_pk(StoryOrm, id, _to_domain)
 
-    def list_all(self, competency: Competency | None = None) -> list[Story]:
-        stmt = select(StoryOrm)
-        if competency is not None:
-            stmt = stmt.where(StoryOrm.competency == competency.value)
+    def list_all(
+        self, competency: Competency | None = None, *, limit: int | None = None, offset: int = 0
+    ) -> list[Story]:
+        stmt = (
+            _filtered(competency)
+            .order_by(StoryOrm.created_at, StoryOrm.id)
+            .limit(limit)
+            .offset(offset)
+        )
         return self._select_all(stmt, _to_domain)
+
+    def count(self, competency: Competency | None = None) -> int:
+        return self._count(_filtered(competency))
 
     def create(self, story: Story) -> Story:
         row = StoryOrm(**{field: getattr(story, field) for field in _CONTENT_FIELDS})

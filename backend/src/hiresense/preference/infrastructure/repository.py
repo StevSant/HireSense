@@ -20,8 +20,17 @@ class PreferenceRepository(SqlRepository):
         )
         return self._insert(row, FeedbackSignal.model_validate)
 
-    def list_signals(self) -> list[FeedbackSignal]:
-        return self._select_all(select(FeedbackSignalOrm), FeedbackSignal.model_validate)
+    def list_signals(self, *, limit: int | None = None, offset: int = 0) -> list[FeedbackSignal]:
+        stmt = (
+            select(FeedbackSignalOrm)
+            .order_by(FeedbackSignalOrm.created_at, FeedbackSignalOrm.id)
+            .limit(limit)
+            .offset(offset)
+        )
+        return self._select_all(stmt, FeedbackSignal.model_validate)
+
+    def count_signals(self) -> int:
+        return self._count(select(FeedbackSignalOrm))
 
     def get_model(self) -> PreferenceModel | None:
         return self._get_by_pk(PreferenceModelOrm, _MODEL_ID, self._to_domain)

@@ -4,6 +4,7 @@ import uuid
 
 from fastapi import APIRouter, Depends, HTTPException
 
+from hiresense.shared.kernel import Page, PageParams, get_wide_page_params
 from hiresense.identity.api.dependencies import enforce_expensive_rate_limit, require_auth
 from hiresense.outreach.api.dependencies import get_outreach_service
 from hiresense.outreach.api.schemas import (
@@ -88,11 +89,14 @@ async def send(
         ) from exc
 
 
-@router.get("/events", response_model=list[OutreachEvent])
+@router.get("/events", response_model=Page[OutreachEvent])
 def list_events(
-    application_id: uuid.UUID, service: OutreachService = Depends(get_outreach_service)
-) -> list[OutreachEvent]:
-    return service.list_for(application_id)
+    application_id: uuid.UUID,
+    page: PageParams = Depends(get_wide_page_params),
+    service: OutreachService = Depends(get_outreach_service),
+) -> Page[OutreachEvent]:
+    rows = service.list_for(application_id, limit=page.limit, offset=page.offset)
+    return Page[OutreachEvent].of(rows, total=service.count_for(application_id), params=page)
 
 
 @router.post("/nudge", response_model=list[OutreachNudge])

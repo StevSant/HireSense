@@ -33,8 +33,12 @@ class _Repo:
         self.signals.append(s)
         return s
 
-    def list(self, state=None):
-        return [s for s in self.signals if state is None or s.state == state]
+    def list(self, state=None, *, limit=None, offset=0):
+        rows = [s for s in self.signals if state is None or s.state == state]
+        return rows[offset : None if limit is None else offset + limit]
+
+    def count(self, state=None):
+        return len(self.list(state))
 
     def get(self, id):
         return next((s for s in self.signals if s.id == id), None)
@@ -106,7 +110,8 @@ async def test_ingest_then_confirm_updates_status():
         assert sig["proposed_status"] == "rejected"
 
         lst = await client.get("/inbox/signals?state=pending")
-        assert len(lst.json()) == 1
+        assert len(lst.json()["items"]) == 1
+        assert lst.json()["total"] == 1
 
         conf = await client.post(f"/inbox/signals/{sig['id']}/confirm")
         assert conf.status_code == 200

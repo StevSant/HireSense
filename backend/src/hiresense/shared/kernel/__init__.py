@@ -7,6 +7,7 @@ from hiresense.shared.kernel.pagination import (
     Page,
     PageParams,
     get_page_params,
+    get_wide_page_params,
     make_page_params,
     resolve_page_limit,
 )
@@ -26,6 +27,7 @@ __all__ = [
     "SlidingWindowRateLimiter",
     "extract_json",
     "get_page_params",
+    "get_wide_page_params",
     "make_page_params",
     "normalize_skill",
     "register_domain_exception_handlers",

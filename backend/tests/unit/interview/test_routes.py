@@ -62,11 +62,14 @@ class FakeStoryService:
             raise ValueError(f"Story {id} not found")
         return story
 
-    def list(self, competency: Competency | None = None) -> list[Story]:
+    def list(self, competency: Competency | None = None, *, limit=None, offset=0) -> list[Story]:
         stories = list(self._store.values())
         if competency is not None:
             stories = [s for s in stories if s.competency == competency.value]
-        return stories
+        return stories[offset : None if limit is None else offset + limit]
+
+    def count(self, competency: Competency | None = None) -> int:
+        return len(self.list(competency))
 
     def update(self, id: uuid_mod.UUID, **fields) -> Story:
         story = self.get(id)
@@ -165,7 +168,13 @@ def test_list_stories() -> None:
     resp = client.get("/interview/stories")
 
     assert resp.status_code == 200
-    assert len(resp.json()) == 2
+    assert len(resp.json()["items"]) == 2
+    assert resp.json()["total"] == 2
+
+    second = client.get("/interview/stories", params={"limit": 1, "offset": 1}).json()
+    assert len(second["items"]) == 1
+    assert second["total"] == 2
+    assert second["total_pages"] == 2
 
 
 def test_get_story() -> None:

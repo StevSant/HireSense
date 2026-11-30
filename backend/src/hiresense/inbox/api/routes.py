@@ -7,6 +7,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel
 
+from hiresense.shared.kernel import Page, PageParams, get_wide_page_params
 from hiresense.identity.api.dependencies import enforce_expensive_rate_limit, require_auth
 from hiresense.inbox.api.dependencies import get_inbox_provider
 from hiresense.inbox.api.provider import InboxProvider
@@ -49,12 +50,15 @@ async def ingest_email(
     return signal
 
 
-@router.get("/inbox/signals", response_model=list[DetectedSignal])
+@router.get("/inbox/signals", response_model=Page[DetectedSignal])
 def list_signals(
     provider: Annotated[InboxProvider, Depends(get_inbox_provider)],
+    page: Annotated[PageParams, Depends(get_wide_page_params)],
     state: SignalState | None = None,
-) -> list[DetectedSignal]:
-    return provider.get_repo().list(state=state)
+) -> Page[DetectedSignal]:
+    repo = provider.get_repo()
+    rows = repo.list(state=state, limit=page.limit, offset=page.offset)
+    return Page[DetectedSignal].of(rows, total=repo.count(state=state), params=page)
 
 
 @router.post("/inbox/signals/{signal_id}/confirm", response_model=DetectedSignal)

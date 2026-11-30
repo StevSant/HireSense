@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Response
 
+from hiresense.shared.kernel import Page, PageParams, get_wide_page_params
 from hiresense.identity.api.dependencies import require_auth
 from hiresense.preference.api.dependencies import get_preference_service
 from hiresense.preference.api.schemas import (
@@ -24,11 +25,17 @@ async def submit_feedback(
     return FeedbackSignalResponse.model_validate(signal)
 
 
-@router.get("/signals", response_model=list[FeedbackSignalResponse])
+@router.get("/signals", response_model=Page[FeedbackSignalResponse])
 def list_signals(
+    page: PageParams = Depends(get_wide_page_params),
     service: PreferenceService = Depends(get_preference_service),
-) -> list[FeedbackSignalResponse]:
-    return [FeedbackSignalResponse.model_validate(s) for s in service.list_signals()]
+) -> Page[FeedbackSignalResponse]:
+    signals = service.list_signals(limit=page.limit, offset=page.offset)
+    return Page[FeedbackSignalResponse].of(
+        [FeedbackSignalResponse.model_validate(s) for s in signals],
+        total=service.count_signals(),
+        params=page,
+    )
 
 
 @router.get("/explain", response_model=PreferenceExplanation)

@@ -44,11 +44,36 @@ describe('OutreachService', () => {
   });
 
   it('listEvents GETs /outreach/events with the application_id param', () => {
-    service.listEvents('app-1').subscribe();
-    const req = httpMock.expectOne('/api/outreach/events?application_id=app-1');
+    let result: unknown[] | undefined;
+    service.listEvents('app-1').subscribe((events) => (result = events));
+    const req = httpMock.expectOne((r) => r.url === '/api/outreach/events');
     expect(req.request.method).toBe('GET');
     expect(req.request.params.get('application_id')).toBe('app-1');
-    req.flush([]);
+    expect(req.request.params.get('offset')).toBe('0');
+    req.flush({ items: [{ id: 'e1' }], total: 1, limit: 100, offset: 0, total_pages: 1 });
+    expect(result).toEqual([{ id: 'e1' }]);
+  });
+
+  it('listEvents pages through the whole timeline', () => {
+    let result: unknown[] | undefined;
+    service.listEvents('app-1').subscribe((events) => (result = events));
+    const first = httpMock.expectOne(
+      (r) => r.url === '/api/outreach/events' && r.params.get('offset') === '0',
+    );
+    const limit = Number(first.request.params.get('limit'));
+    first.flush({
+      items: Array.from({ length: limit }, (_, i) => ({ id: `e${i}` })),
+      total: limit + 1,
+      limit,
+      offset: 0,
+      total_pages: 2,
+    });
+    httpMock
+      .expectOne(
+        (r) => r.url === '/api/outreach/events' && r.params.get('offset') === String(limit),
+      )
+      .flush({ items: [{ id: 'last' }], total: limit + 1, limit, offset: limit, total_pages: 2 });
+    expect(result).toHaveLength(limit + 1);
   });
 
   it('dueFollowups POSTs /outreach/nudge', () => {

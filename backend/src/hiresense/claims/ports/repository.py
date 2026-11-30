@@ -11,7 +11,15 @@ class CandidateClaimRepositoryPort(Protocol):
 
     def get_by_id(self, claim_id: uuid.UUID) -> CandidateClaim | None: ...
 
-    def list_all(self, status: ClaimVerificationStatus | None = None) -> list[CandidateClaim]: ...
+    def list_all(
+        self,
+        status: ClaimVerificationStatus | None = None,
+        *,
+        limit: int | None = None,
+        offset: int = 0,
+    ) -> list[CandidateClaim]: ...
+
+    def count(self, status: ClaimVerificationStatus | None = None) -> int: ...
 
     def list_verified(self) -> list[CandidateClaim]: ...
 

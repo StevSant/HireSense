@@ -7,6 +7,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile, status
 from pydantic import BaseModel
 
+from hiresense.shared.kernel import Page, PageParams, get_wide_page_params
 from hiresense.identity.api.dependencies import require_auth
 from hiresense.network.api.dependencies import get_contacts_repository, get_import_service
 from hiresense.network.domain import (
@@ -30,10 +31,6 @@ _ZIP_MAGIC = b"PK\x03\x04"
 class ImportResponse(BaseModel):
     contacts: int
     imported_at: str | None
-
-
-class ContactsResponse(BaseModel):
-    contacts: list[Contact]
 
 
 class MatchResponse(BaseModel):
@@ -109,15 +106,19 @@ async def import_connections(
     )
 
 
-@router.get("/contacts", response_model=ContactsResponse)
+@router.get("/contacts", response_model=Page[Contact])
 async def list_contacts(
     repository: Annotated[ContactsRepositoryPort | None, Depends(get_contacts_repository)],
+    page: Annotated[PageParams, Depends(get_wide_page_params)],
     company: str | None = None,
-) -> ContactsResponse:
+) -> Page[Contact]:
     if repository is None:
-        return ContactsResponse(contacts=[])
-    contacts = await asyncio.to_thread(repository.list_all, company)
-    return ContactsResponse(contacts=contacts)
+        return Page[Contact].of([], total=0, params=page)
+    contacts = await asyncio.to_thread(
+        repository.list_all, company, limit=page.limit, offset=page.offset
+    )
+    total = await asyncio.to_thread(repository.count, company)
+    return Page[Contact].of(contacts, total=total, params=page)
 
 
 @router.get("/match", response_model=MatchResponse)

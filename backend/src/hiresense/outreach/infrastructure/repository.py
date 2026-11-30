@@ -22,6 +22,10 @@ def _to_domain(row: OutreachEventOrm) -> OutreachEvent:
     )
 
 
+def _for_application(application_id: uuid.UUID):
+    return select(OutreachEventOrm).where(OutreachEventOrm.application_id == application_id)
+
+
 class OutreachRepository(SqlRepository):
     def add(self, event: OutreachEvent) -> OutreachEvent:
         row = OutreachEventOrm(
@@ -33,13 +37,19 @@ class OutreachRepository(SqlRepository):
         )
         return self._insert(row, _to_domain)
 
-    def list_for(self, application_id: uuid.UUID) -> list[OutreachEvent]:
+    def list_for(
+        self, application_id: uuid.UUID, *, limit: int | None = None, offset: int = 0
+    ) -> list[OutreachEvent]:
         stmt = (
-            select(OutreachEventOrm)
-            .where(OutreachEventOrm.application_id == application_id)
-            .order_by(OutreachEventOrm.created_at)
+            _for_application(application_id)
+            .order_by(OutreachEventOrm.created_at, OutreachEventOrm.id)
+            .limit(limit)
+            .offset(offset)
         )
         return self._select_all(stmt, _to_domain)
+
+    def count_for(self, application_id: uuid.UUID) -> int:
+        return self._count(_for_application(application_id))
 
     def latest_for(self, application_id: uuid.UUID) -> OutreachEvent | None:
         stmt = (

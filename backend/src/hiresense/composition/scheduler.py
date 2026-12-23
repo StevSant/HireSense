@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import logging
 from dataclasses import dataclass
 from typing import Any
@@ -43,6 +44,18 @@ def _autohunt_job(autohunt_service: Any, notification_service: Any):
     return _run
 
 
+def _agenda_job(agenda_service: Any, notification_service: Any):
+    """Build today's agenda and email it (best-effort, like every notify_*)."""
+
+    async def _run():
+        agenda = await asyncio.to_thread(agenda_service.build)
+        if notification_service is not None:
+            await notification_service.notify_agenda(agenda)
+        return agenda
+
+    return _run
+
+
 def build_scheduler(
     *,
     settings: Any,
@@ -55,6 +68,7 @@ def build_scheduler(
     inbox_processing_service: Any = None,
     autopilot_pipeline_service: Any = None,
     opportunities_service: Any = None,
+    agenda_service: Any = None,
 ) -> SchedulerBuild:
     definitions = [
         JobDefinition(
@@ -90,6 +104,16 @@ def build_scheduler(
             count_items=len,
         ),
     ]
+    if agenda_service is not None:
+        definitions.append(
+            JobDefinition(
+                name="agenda_digest",
+                run=_agenda_job(agenda_service, notification_service),
+                cron=settings.agenda_digest_schedule,
+                interval_hours=None,
+                count_items=lambda agenda: len(agenda.items),
+            )
+        )
     if opportunities_service is not None:
         definitions.append(
             JobDefinition(

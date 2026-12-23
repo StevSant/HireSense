@@ -11,6 +11,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
 from hiresense.admin.api import router as admin_router
+from hiresense.agenda.api import router as agenda_router
 from hiresense.analytics.api import router as analytics_router
 from hiresense.applications.api.routes import router as applications_router
 from hiresense.autohunt.api import router as autohunt_router
@@ -19,6 +20,7 @@ from hiresense.claims.api import router as claims_router
 from hiresense.composition import (
     MatchingDimensionScorerAdapter,
     build_admin,
+    build_agenda,
     build_analytics,
     build_applications,
     build_autohunt,
@@ -47,6 +49,7 @@ from hiresense.composition import (
 from hiresense.cover_letter_templates.api import router as cover_letter_templates_router
 from hiresense.identity.api import router as auth_router
 from hiresense.inbox.api import router as inbox_router
+from hiresense.inbox.domain.signal_state import SignalState
 from hiresense.ingestion.api import router as ingestion_router
 from hiresense.interview.api import router as interview_router
 from hiresense.interview.domain import InterviewPrepError
@@ -352,6 +355,22 @@ def create_app() -> FastAPI:
     app.state.inbox = inbox.provider
     app.include_router(inbox_router)
 
+    # --- Agenda (daily to-do list + interview rounds; derived from the modules above) ---
+    agenda = build_agenda(
+        infra,
+        tracking_service=tracking.service,
+        status_history=tracking.status_history_read,
+        outreach_repo=outreach.repository,
+        job_query=ingestion.job_query,
+        count_pending_signals=lambda: inbox.provider.get_repo().count(SignalState.PENDING),
+        has_profile=profile.service.has_profile,
+        has_jobs=lambda: (
+            ingestion.boards_jobs_repo.has_any() or ingestion.portals_jobs_repo.has_any()
+        ),
+    )
+    app.state.agenda = agenda.provider
+    app.include_router(agenda_router)
+
     # --- Submission queue (Autopilot Phase 5: auto-apply) ---
     submission = build_submission(
         infra,
@@ -390,6 +409,7 @@ def create_app() -> FastAPI:
         inbox_processing_service=inbox.service,
         autopilot_pipeline_service=autopilot.service if autopilot is not None else None,
         opportunities_service=opportunities.service,
+        agenda_service=agenda.service,
     )
     app.state.scheduler = scheduler_build.provider
     app.state.scheduler_runner = scheduler_build.runner

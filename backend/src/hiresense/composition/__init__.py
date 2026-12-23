@@ -7,6 +7,7 @@ call in ``hiresense.main.create_app`` — no edits to unrelated wiring.
 """
 
 from hiresense.composition.admin import AdminBuild, build_admin
+from hiresense.composition.agenda import AgendaBuild, build_agenda
 from hiresense.composition.analytics import AnalyticsBuild, build_analytics
 from hiresense.composition.applications import build_applications
 from hiresense.composition.autohunt import AutoHuntBuild, build_autohunt
@@ -36,6 +37,7 @@ from hiresense.composition.tracking import TrackingBuild, build_tracking
 
 __all__ = [
     "AdminBuild",
+    "AgendaBuild",
     "AnalyticsBuild",
     "AutoHuntBuild",
     "ClaimsBuild",
@@ -57,6 +59,7 @@ __all__ = [
     "SharedInfra",
     "TrackingBuild",
     "build_admin",
+    "build_agenda",
     "build_analytics",
     "build_autopilot",
     "build_submission",

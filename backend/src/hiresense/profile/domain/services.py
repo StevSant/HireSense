@@ -220,6 +220,10 @@ class ProfileService:
     async def get_current_profile(self, language: str | None = None) -> CandidateProfile | None:
         return self._repository.get_latest(language=language)
 
+    def has_profile(self) -> bool:
+        """Whether any CV has been uploaded, in any language."""
+        return self._repository.get_latest() is not None
+
     def get_for_language(self, language: str) -> ProfileLanguageView | None:
         """Sync uniform view of the latest profile for a given language.
 

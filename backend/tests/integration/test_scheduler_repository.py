@@ -4,7 +4,6 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from hiresense.shared.infrastructure.database import Base
 from hiresense.scheduler.domain import JobRun, JobStatus
 from hiresense.scheduler.infrastructure import (
     JobRunOrm,  # noqa: F401
@@ -12,6 +11,7 @@ from hiresense.scheduler.infrastructure import (
     JobToggleOrm,  # noqa: F401
     JobToggleRepositoryImpl,
 )
+from hiresense.shared.infrastructure.database import Base
 
 
 def _factory():

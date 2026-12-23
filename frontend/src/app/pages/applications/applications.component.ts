@@ -47,6 +47,7 @@ export class ApplicationsComponent implements OnInit {
   error = this.store.error;
   notice = this.store.notice;
   showCreateDialog = this.store.showCreateDialog;
+  createFromUrl = this.store.createFromUrl;
   deletingId = this.store.deletingId;
   truncatedAt = this.store.truncatedAt;
 

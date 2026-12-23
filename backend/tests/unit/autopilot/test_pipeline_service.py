@@ -41,8 +41,11 @@ class _Repo:
         self.added.append(draft)
         return draft
 
-    def list(self, limit):
-        return self.added[:limit]
+    def list(self, limit, offset=0):
+        return self.added[offset : offset + limit]
+
+    def count(self):
+        return len(self.added)
 
     def exists_for_job(self, job_id):
         return job_id in self._drafted

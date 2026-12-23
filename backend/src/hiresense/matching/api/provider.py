@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-
 from hiresense.matching.domain import (
     BatchEvaluationService,
     DimensionEvaluator,

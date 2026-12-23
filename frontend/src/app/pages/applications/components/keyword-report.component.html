@@ -1,0 +1,57 @@
+@if (report(); as r) {
+  <section class="keywords" aria-labelledby="keywords-title">
+    <div class="keywords-header">
+      <h3 id="keywords-title">Keyword coverage</h3>
+      @if (r.coverage !== null) {
+        <span class="coverage">{{ (r.coverage * 100).toFixed(0) }}%</span>
+      }
+    </div>
+    <p class="muted">
+      @if (r.coverage === null) {
+        This posting names no skills we recognise, so there is nothing to compare.
+      } @else {
+        Skills this posting names that appear in your
+        {{ r.tailored ? 'tailored' : 'original' }} CV. Recruiters search by these words.
+      }
+    </p>
+
+    @if (r.recoverable.length) {
+      <h4>Add these back — you have them, but this CV leaves them out</h4>
+      <ul class="chips recoverable">
+        @for (k of r.recoverable; track k.keyword) {
+          <li>{{ k.keyword }}</li>
+        }
+      </ul>
+    }
+    @if (r.missing.length) {
+      <h4>Not in your CV — add only what you can back up in an interview</h4>
+      <ul class="chips missing">
+        @for (k of r.missing; track k.keyword) {
+          <li>
+            {{ k.keyword }}
+            @if (k.mentions > 1) {
+              <small [title]="'Mentioned ' + k.mentions + ' times'">×{{ k.mentions }}</small>
+            }
+          </li>
+        }
+      </ul>
+    }
+    @if (r.present.length) {
+      <h4>Already covered</h4>
+      <ul class="chips present">
+        @for (k of r.present; track k.keyword) {
+          <li>{{ k.keyword }}</li>
+        }
+      </ul>
+    }
+    @if (r.warnings.length) {
+      <ul class="warnings">
+        @for (warning of r.warnings; track warning) {
+          <li>{{ warning }}</li>
+        }
+      </ul>
+    }
+  </section>
+} @else if (error()) {
+  <p class="muted keyword-error">{{ error() }}</p>
+}

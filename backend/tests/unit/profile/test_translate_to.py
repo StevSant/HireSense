@@ -1,10 +1,10 @@
 import pytest
 
-from hiresense.shared.ports import LatexCompileError
 from hiresense.profile.domain.latex_parser import LaTeXParser
 from hiresense.profile.domain.services import ProfileService
 from hiresense.profile.domain.skill_extractor import SkillExtractor
 from hiresense.profile.infrastructure import InMemoryProfileRepository
+from hiresense.shared.ports import LatexCompileError
 
 SAMPLE_TEX = r"""
 \documentclass{article}

@@ -1,9 +1,9 @@
 /**
- * One page of a list endpoint plus the server's total row count.
+ * A list of rows plus the server's total row count.
  *
- * Several backend list endpoints return a bare JSON array and carry the count
- * out of band in the `X-Total-Count` response header; this is the shape the
- * frontend normalizes them into so callers never have to touch headers.
+ * This is the minimal shape client code works with: a single backend
+ * {@link Page} satisfies it, and so does the result of walking a paged
+ * endpoint to completion with `fetchAllPages`.
  *
  * `total` is the number of rows that match on the server — it is independent of
  * how many are in `items`, which is bounded by the requested page size.

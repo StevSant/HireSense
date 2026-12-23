@@ -1,6 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
 import { Subject, of, throwError } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { LoginComponent } from './login.component';
@@ -19,12 +19,18 @@ function makeAuth(over: Partial<Record<string, unknown>> = {}) {
 }
 
 describe('LoginComponent', () => {
-  function mount(auth: unknown, router: unknown = { navigate: () => {} }) {
+  function mount(auth: unknown, router: unknown = { navigate: () => {} }, returnUrl?: string) {
     TestBed.configureTestingModule({
       imports: [LoginComponent],
       providers: [
         { provide: AuthService, useValue: auth },
         { provide: Router, useValue: router },
+        {
+          provide: ActivatedRoute,
+          useValue: {
+            snapshot: { queryParamMap: convertToParamMap(returnUrl ? { returnUrl } : {}) },
+          },
+        },
       ],
     });
     const fixture = TestBed.createComponent(LoginComponent);
@@ -41,6 +47,24 @@ describe('LoginComponent', () => {
 
     expect(navigate).toHaveBeenCalledWith(['/dashboard']);
     expect(cmp.loading()).toBe(false);
+  });
+
+  it('returns to the page the guard interrupted', () => {
+    const navigateByUrl = vi.fn();
+    const fixture = mount(makeAuth(), { navigateByUrl }, '/dashboard/applications?add=x');
+
+    fixture.componentInstance.onSubmit();
+
+    expect(navigateByUrl).toHaveBeenCalledWith('/dashboard/applications?add=x');
+  });
+
+  it('ignores a return address outside the app', () => {
+    const navigate = vi.fn();
+    const fixture = mount(makeAuth(), { navigate }, 'https://evil.example');
+
+    fixture.componentInstance.onSubmit();
+
+    expect(navigate).toHaveBeenCalledWith(['/dashboard']);
   });
 
   it('reports a failed session probe rather than blaming the credential', () => {

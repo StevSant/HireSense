@@ -1,9 +1,10 @@
 import logging
 
 import pytest
-from hiresense.shared.kernel.exceptions import UpstreamUnavailableError
-from hiresense.matching.domain.scorers.base import DimensionResult
+
 from hiresense.matching.domain import DimensionEvaluator
+from hiresense.matching.domain.scorers.base import DimensionResult
+from hiresense.shared.kernel.exceptions import UpstreamUnavailableError
 
 
 class FakeScorer:

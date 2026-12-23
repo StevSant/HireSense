@@ -20,7 +20,7 @@
         }
       </ul>
       @if (e.visits.length > engagementRows(e).length) {
-        <app-status-note>
+        <app-status-note class="row-cap-note">
           Showing the {{ engagementRows(e).length }} most recent of {{ e.visits.length }} visits.
         </app-status-note>
       }

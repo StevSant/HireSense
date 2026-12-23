@@ -59,6 +59,8 @@ export class ApplicationsStore {
   // stale/deleted application id produced a 404).
   notice = signal('');
   showCreateDialog = signal(false);
+  // Link the create dialog should read on opening (`?add=<url>`).
+  createFromUrl = signal('');
   deletingId = signal<string | null>(null);
 
   // Set when the server holds more applications than the load walk pulled in
@@ -166,7 +168,7 @@ export class ApplicationsStore {
   private initialized = false;
 
   /**
-   * Consumes the `notFound` redirect flag, then loads the list.
+   * Consumes the `notFound` and `add` query flags, then loads the list.
    *
    * Driven from the component's ngOnInit rather than the constructor so the
    * order stays exactly as it was: the notice is set and the flag stripped
@@ -185,6 +187,11 @@ export class ApplicationsStore {
         queryParams: {},
         replaceUrl: true,
       });
+    }
+    if (this.route.snapshot.queryParamMap.has('add')) {
+      this.createFromUrl.set(this.route.snapshot.queryParamMap.get('add') ?? '');
+      this.showCreateDialog.set(true);
+      this.router.navigate([], { relativeTo: this.route, queryParams: {}, replaceUrl: true });
     }
     this.load();
   }
@@ -362,6 +369,7 @@ export class ApplicationsStore {
   }
 
   openCreate(): void {
+    this.createFromUrl.set('');
     this.showCreateDialog.set(true);
   }
 

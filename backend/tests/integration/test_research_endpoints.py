@@ -8,12 +8,12 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from hiresense.identity.api.dependencies import require_auth
-from hiresense.shared.infrastructure.database import Base
 from hiresense.research.api import router as research_router
 from hiresense.research.api.dependencies import get_company_research_service
 from hiresense.research.domain import CompanyResearchService
 from hiresense.research.infrastructure import CompanyResearchRepository
 from hiresense.research.infrastructure.orm import CompanyResearchOrm  # noqa: F401
+from hiresense.shared.infrastructure.database import Base
 
 
 def _factory():

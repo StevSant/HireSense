@@ -4,8 +4,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-from hiresense.composition.shared_infra import SharedInfra
 from hiresense.claims.domain import CandidateClaimService
+from hiresense.composition.shared_infra import SharedInfra
 from hiresense.matching.api.provider import MatchingProvider
 from hiresense.matching.domain import (
     BatchEvaluationService,

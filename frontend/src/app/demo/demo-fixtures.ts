@@ -1,3 +1,6 @@
+import { Agenda } from '@core/contracts/agenda.model';
+import { InterviewRound } from '@core/contracts/interview-round.model';
+import { KeywordReport } from '@core/contracts/keyword-report.model';
 import { FunnelMetrics } from '@core/contracts/funnel-metrics.model';
 import { CompBenchmark } from '@core/contracts/comp-benchmark.model';
 import { MarketIntel } from '@core/contracts/market-intel.model';
@@ -259,6 +262,98 @@ export const demoApplication: ApplicationAggregate = {
   optimization_count: 1,
   interview_prep_count: 1,
   cover_letter_count: 1,
+};
+
+const HOUR_MS = 3_600_000;
+
+/** Demo agenda dates move with the clock so the prepared day never looks stale. */
+function hoursFromNow(hours: number): string {
+  return new Date(Date.now() + hours * HOUR_MS).toISOString();
+}
+
+export const demoInterviews: InterviewRound[] = [
+  {
+    id: 'demo-interview-1',
+    application_id: 'demo-app-1',
+    kind: 'recruiter_screen',
+    scheduled_at: hoursFromNow(-24 * 6),
+    duration_minutes: 30,
+    location: null,
+    interviewer: 'Sam Ortiz',
+    notes: 'Asked about design-system adoption.',
+    outcome: 'passed',
+  },
+  {
+    id: 'demo-interview-2',
+    application_id: 'demo-app-1',
+    kind: 'technical',
+    scheduled_at: hoursFromNow(26),
+    duration_minutes: 60,
+    location: 'https://example.com/meet/northstar',
+    interviewer: 'Priya Nair',
+    notes: null,
+    outcome: 'pending',
+  },
+];
+
+export const demoAgenda: Agenda = {
+  generated_at: hoursFromNow(0),
+  items: [
+    {
+      kind: 'interview_upcoming',
+      priority: 'urgent',
+      application_id: 'demo-app-1',
+      title: 'Senior Frontend Engineer',
+      company: 'Northstar Labs',
+      reason: 'Prepare for your technical round',
+      since: demoInterviews[1].scheduled_at,
+      url: null,
+      interview_id: 'demo-interview-2',
+    },
+    {
+      kind: 'follow_up',
+      priority: 'normal',
+      application_id: 'demo-app-2',
+      title: 'Full-Stack Product Engineer',
+      company: 'Lumen Works',
+      reason: 'You applied 8 days ago — send a short follow-up',
+      since: hoursFromNow(-24 * 8),
+      url: null,
+      interview_id: null,
+    },
+    {
+      kind: 'apply',
+      priority: 'normal',
+      application_id: 'demo-app-3',
+      title: 'Frontend Platform Engineer',
+      company: 'Cedar Systems',
+      reason: 'Saved 3 days ago — apply while it is still fresh',
+      since: hoursFromNow(-24 * 3),
+      url: 'https://example.com/jobs/cedar-platform',
+      interview_id: null,
+    },
+  ],
+  pipeline: { applied_last_7_days: 4, weekly_goal: 10, active: 2, interviewing: 1, offers: 0 },
+  pending_inbox_signals: 0,
+  setup: [
+    { key: 'profile', done: true },
+    { key: 'jobs', done: true },
+    { key: 'application', done: true },
+  ],
+};
+
+export const demoKeywordReport: KeywordReport = {
+  tailored: true,
+  cv_language: 'en',
+  coverage: 0.6,
+  present: [
+    { keyword: 'Angular', mentions: 3 },
+    { keyword: 'Testing', mentions: 1 },
+    { keyword: 'Accessibility', mentions: 2 },
+  ],
+  recoverable: [{ keyword: 'TypeScript', mentions: 2 }],
+  missing: [{ keyword: 'GraphQL', mentions: 1 }],
+  warnings: [],
 };
 
 export const demoFunnel: FunnelMetrics = {

@@ -60,6 +60,16 @@ describe('JobDetailPanelComponent', () => {
     expect(fixture.componentInstance.scorePercent()).toBe('80%');
   });
 
+  it('flags an old posting but not a recent one', () => {
+    const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+
+    const old = mount(makeJob({ posted_date: daysAgo(60) }));
+    expect(old.nativeElement.querySelector('.chip-stale').textContent).toContain('60 days ago');
+
+    const fresh = mount(makeJob({ posted_date: daysAgo(3) }));
+    expect(fresh.nativeElement.querySelector('.chip-stale')).toBeNull();
+  });
+
   it('shows the no-score note when both scores are null', () => {
     const fixture = mount(makeJob({ llm_score: null, match_score: null }));
     expect(fixture.componentInstance.pillScore()).toBeNull();

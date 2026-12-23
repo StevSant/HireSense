@@ -92,6 +92,11 @@
   text-transform: capitalize;
 }
 
+.chip-stale {
+  background: var(--warning-bg);
+  color: var(--text-primary);
+}
+
 .chip-comp {
   background: #ecfccb;
   color: #3f6212;

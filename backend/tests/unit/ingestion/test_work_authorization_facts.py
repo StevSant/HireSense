@@ -2,9 +2,9 @@ from __future__ import annotations
 
 import pytest
 
-from hiresense.ingestion.domain.work_authorization_facts import extract_work_authorization_facts
 from hiresense.ingestion.domain.models import RawJobListing
 from hiresense.ingestion.domain.services import IngestionOrchestrator
+from hiresense.ingestion.domain.work_authorization_facts import extract_work_authorization_facts
 from hiresense.ingestion.infrastructure import InMemoryJobsRepository
 from hiresense.shared.kernel.value_objects import SourceType
 

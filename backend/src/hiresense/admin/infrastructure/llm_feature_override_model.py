@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid as uuid_mod
 from datetime import datetime
 
-from sqlalchemy import DateTime, JSON, String, Uuid, func
+from sqlalchemy import JSON, DateTime, String, Uuid, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from hiresense.shared.infrastructure.database import Base

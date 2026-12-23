@@ -5,11 +5,11 @@ import uuid
 from typing import Any
 
 from hiresense.claims.domain import CandidateClaim, CandidateClaimService
-from hiresense.shared.kernel import extract_json
 from hiresense.optimization.domain.claim_evidence_validator import ClaimEvidenceValidator
-from hiresense.shared.kernel.prompt_boundary import PromptBoundary
 from hiresense.optimization.domain.errors import OptimizationError
 from hiresense.optimization.domain.models import OptimizationResult, SectionChange
+from hiresense.shared.kernel import extract_json
+from hiresense.shared.kernel.prompt_boundary import PromptBoundary
 from hiresense.shared.ports.llm import LLMTimeoutError
 
 logger = logging.getLogger(__name__)

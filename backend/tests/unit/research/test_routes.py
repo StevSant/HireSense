@@ -10,7 +10,6 @@ from hiresense.research.api.dependencies import get_company_research_service
 from hiresense.research.api.routes import router
 from hiresense.research.domain.models import CompanyResearch
 
-
 # ---------------------------------------------------------------------------
 # Fake service
 # ---------------------------------------------------------------------------

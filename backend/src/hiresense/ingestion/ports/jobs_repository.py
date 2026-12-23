@@ -100,6 +100,10 @@ class JobsRepositoryPort(Protocol):
         """Stamp last_checked_at=now on the given rows (post-probe)."""
         ...
 
+    def has_any(self) -> bool:
+        """Whether this bucket holds at least one job, open or closed."""
+        ...
+
     def list_all(self) -> list[NormalizedJob]: ...
 
     def list_filtered(self, criteria: "JobListCriteria") -> list[NormalizedJob]:

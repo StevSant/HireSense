@@ -8,34 +8,34 @@ from hiresense.ingestion.domain.closed_listing_classifier import (
     classify_listing,
     closure_reason,
 )
-from hiresense.ingestion.domain.dead_end_redirect import is_dead_end_redirect
 from hiresense.ingestion.domain.closure_detector import OpenJob, detect_closures
 from hiresense.ingestion.domain.content_hash import content_hash
-from hiresense.ingestion.domain.host_rate_limiter import HostRateLimiter
 from hiresense.ingestion.domain.cross_source_deduplicator import (
     canonical_listing_key,
     consolidate_cross_source_jobs,
 )
+from hiresense.ingestion.domain.dead_end_redirect import is_dead_end_redirect
+from hiresense.ingestion.domain.host_rate_limiter import HostRateLimiter
 from hiresense.ingestion.domain.identity import identity_key
 from hiresense.ingestion.domain.ingestion_run_summary import IngestionRunSummary
 from hiresense.ingestion.domain.job_closure_reason import JobClosureReason
 from hiresense.ingestion.domain.job_embedding_indexer import JobEmbeddingIndexer
-from hiresense.ingestion.domain.job_history_event import JobHistoryEvent
-from hiresense.ingestion.domain.job_history_event_type import JobHistoryEventType
-from hiresense.ingestion.domain.job_history_recorder import JobHistoryRecorder
 from hiresense.ingestion.domain.job_filter import (
     JobQueryParams,
     PaginatedResult,
     filter_and_paginate,
 )
+from hiresense.ingestion.domain.job_history_event import JobHistoryEvent
+from hiresense.ingestion.domain.job_history_event_type import JobHistoryEventType
+from hiresense.ingestion.domain.job_history_recorder import JobHistoryRecorder
 from hiresense.ingestion.domain.job_list_criteria import JobListCriteria
 from hiresense.ingestion.domain.job_quality import JobQuality
-from hiresense.ingestion.domain.job_query_service import JobQueryService
 from hiresense.ingestion.domain.job_quality_classifier import JobQualityClassifier
 from hiresense.ingestion.domain.job_quality_verdict import JobQualityVerdict
+from hiresense.ingestion.domain.job_query_service import JobQueryService
 from hiresense.ingestion.domain.job_revalidation_service import JobRevalidationService
-from hiresense.ingestion.domain.models import RawJobListing, SourceFetchMetadata
 from hiresense.ingestion.domain.job_sort import sort_jobs
+from hiresense.ingestion.domain.models import RawJobListing, SourceFetchMetadata
 from hiresense.ingestion.domain.opportunity import InternationalPathway, OpportunityType
 from hiresense.ingestion.domain.portal_config import load_portals_config
 from hiresense.ingestion.domain.portal_scanner import PortalScanner

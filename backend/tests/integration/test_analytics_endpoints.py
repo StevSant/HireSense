@@ -24,13 +24,15 @@ from hiresense.analytics.domain import (
 )
 from hiresense.analytics.infrastructure import CorpusAnalyticsRepository
 from hiresense.identity.api.dependencies import require_auth
-from hiresense.shared.infrastructure.database import Base
 from hiresense.ingestion.infrastructure.models import IngestedJob  # noqa: F401
+from hiresense.shared.infrastructure.database import Base
 from hiresense.tracking.domain.models import TrackedApplication
 from hiresense.tracking.domain.status_transition import StatusTransition
 from hiresense.tracking.infrastructure.orm import TrackedApplicationOrm  # noqa: F401
-from hiresense.tracking.infrastructure.status_history_orm import ApplicationStatusHistoryOrm  # noqa: F401
 from hiresense.tracking.infrastructure.repository import TrackingRepository
+from hiresense.tracking.infrastructure.status_history_orm import (
+    ApplicationStatusHistoryOrm,  # noqa: F401
+)
 
 
 class _FakeProfile:

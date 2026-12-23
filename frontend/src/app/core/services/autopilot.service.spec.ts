@@ -21,18 +21,24 @@ describe('AutopilotService', () => {
     service.listDrafts().subscribe((r) => (result = r));
     const req = httpMock.expectOne('/api/autopilot/drafts?limit=20');
     expect(req.request.method).toBe('GET');
-    req.flush([
-      {
-        id: '1',
-        job_id: 'j1',
-        application_id: 'a1',
-        job_title: 'Dev',
-        company: 'Acme',
-        status: 'drafted',
-        detail: null,
-      },
-    ]);
-    expect((result as unknown[]).length).toBe(1);
+    req.flush({
+      items: [
+        {
+          id: '1',
+          job_id: 'j1',
+          application_id: 'a1',
+          job_title: 'Dev',
+          company: 'Acme',
+          status: 'drafted',
+          detail: null,
+        },
+      ],
+      total: 1,
+      limit: 20,
+      offset: 0,
+      total_pages: 1,
+    });
+    expect((result as { items: unknown[] }).items.length).toBe(1);
   });
 
   it('starts a preparation run', () => {

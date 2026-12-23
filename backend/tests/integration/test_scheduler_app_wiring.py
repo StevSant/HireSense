@@ -4,8 +4,8 @@ from sqlalchemy import create_engine
 from sqlalchemy.pool import StaticPool
 
 from hiresense.identity.api.dependencies import require_auth
-from hiresense.shared.infrastructure.database import Base
 from hiresense.scheduler.infrastructure import JobRunOrm, JobToggleOrm  # noqa: F401
+from hiresense.shared.infrastructure.database import Base
 
 
 @pytest.mark.asyncio
@@ -50,6 +50,7 @@ async def test_scheduler_router_is_mounted_and_lists_jobs(monkeypatch):
         "revalidation_sweep",
         "autohunt_digest",
         "outreach_followups",
+        "agenda_digest",
     }.issubset(names)
 
     setup_engine.dispose()

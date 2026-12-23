@@ -52,6 +52,10 @@ class CreateApplicationRequest(BaseModel):
         return self
 
 
+class ImportUrlRequest(BaseModel):
+    url: Annotated[str, Field(min_length=8, max_length=2048)]
+
+
 class UpdateApplicationRequest(BaseModel):
     status: str | None = None
     notes: str | None = None

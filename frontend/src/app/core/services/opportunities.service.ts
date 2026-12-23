@@ -4,7 +4,7 @@ import { Observable } from 'rxjs';
 import { ApiClient, API_ROUTES } from '@core/api';
 import { FetchOpportunitiesResponse } from '@core/contracts/fetch-opportunities-response.model';
 import { Opportunity } from '@core/contracts/opportunity.model';
-import { PaginatedOpportunitiesResponse } from '@core/contracts/paginated-opportunities-response.model';
+import { Page } from '@core/contracts/page.model';
 
 @Injectable({ providedIn: 'root' })
 export class OpportunitiesService {
@@ -26,10 +26,11 @@ export class OpportunitiesService {
     matchedOnly?: boolean;
     status?: string;
     sort?: string;
-  }): Observable<PaginatedOpportunitiesResponse> {
+  }): Observable<Page<Opportunity>> {
+    // The paginator is 1-based page/size; the API speaks the shared limit/offset.
     let httpParams = new HttpParams()
-      .set('page', params.page.toString())
-      .set('page_size', params.pageSize.toString());
+      .set('limit', params.pageSize.toString())
+      .set('offset', ((params.page - 1) * params.pageSize).toString());
 
     if (params.kind) httpParams = httpParams.set('kind', params.kind);
     if (params.topic) httpParams = httpParams.set('topic', params.topic);
@@ -55,7 +56,7 @@ export class OpportunitiesService {
     if (params.status) httpParams = httpParams.set('status', params.status);
     if (params.sort) httpParams = httpParams.set('sort', params.sort);
 
-    return this.api.get<PaginatedOpportunitiesResponse>(API_ROUTES.opportunities.root(), {
+    return this.api.get<Page<Opportunity>>(API_ROUTES.opportunities.root(), {
       params: httpParams,
     });
   }

@@ -32,7 +32,9 @@ export class DashboardComponent {
   hubTabs = computed(() => {
     const id = this.activeHub();
     if (!id) return null;
-    return HUBS.find((hub) => hub.id === id) ?? null;
+    const hub = HUBS.find((candidate) => candidate.id === id);
+    // A one-page hub has nothing to switch between, so it gets no tab bar.
+    return hub && hub.tabs.length > 1 ? hub : null;
   });
 
   constructor() {

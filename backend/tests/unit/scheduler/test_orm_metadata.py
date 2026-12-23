@@ -1,7 +1,6 @@
-from hiresense.shared.infrastructure.database import Base
-
 # Importing the registry must register the scheduler tables on Base.metadata.
 import hiresense.shared.infrastructure.registry  # noqa: F401
+from hiresense.shared.infrastructure.database import Base
 
 
 def test_scheduler_tables_registered():

@@ -11,19 +11,22 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
 from hiresense.admin.api import router as admin_router
+from hiresense.agenda.api import router as agenda_router
 from hiresense.analytics.api import router as analytics_router
 from hiresense.applications.api.routes import router as applications_router
 from hiresense.autohunt.api import router as autohunt_router
+from hiresense.autopilot.api import router as autopilot_router
+from hiresense.claims.api import router as claims_router
 from hiresense.composition import (
     MatchingDimensionScorerAdapter,
     build_admin,
+    build_agenda,
     build_analytics,
     build_applications,
     build_autohunt,
     build_autopilot,
-    build_submission,
-    build_cover_letter_templates,
     build_claims,
+    build_cover_letter_templates,
     build_identity,
     build_inbox,
     build_ingestion,
@@ -40,37 +43,37 @@ from hiresense.composition import (
     build_research,
     build_scheduler,
     build_shared_infra,
+    build_submission,
     build_tracking,
 )
-from hiresense.shared.config import Settings
-from hiresense.shared.observability import setup_telemetry
-from hiresense.shared.ports import LLMTimeoutError
 from hiresense.cover_letter_templates.api import router as cover_letter_templates_router
-from hiresense.claims.api import router as claims_router
 from hiresense.identity.api import router as auth_router
-from hiresense.shared.kernel import (
-    SecurityHeadersMiddleware,
-    SlidingWindowRateLimiter,
-    register_domain_exception_handlers,
-)
+from hiresense.inbox.api import router as inbox_router
+from hiresense.inbox.domain.signal_state import SignalState
 from hiresense.ingestion.api import router as ingestion_router
 from hiresense.interview.api import router as interview_router
 from hiresense.interview.domain import InterviewPrepError
 from hiresense.matching.api import router as matching_router
+from hiresense.network.api import router as network_router
+from hiresense.notifications.api import router as notifications_router
+from hiresense.opportunities.api import router as opportunities_router
 from hiresense.optimization.api import router as optimization_router
 from hiresense.optimization.domain import OptimizationError
 from hiresense.outreach.api import router as outreach_router
-from hiresense.network.api import router as network_router
-from hiresense.autopilot.api import router as autopilot_router
-from hiresense.submission.api import router as submission_router
-from hiresense.inbox.api import router as inbox_router
-from hiresense.notifications.api import router as notifications_router
-from hiresense.opportunities.api import router as opportunities_router
 from hiresense.portfolio.api import router as portfolio_router
 from hiresense.preference.api import router as preference_router
 from hiresense.profile.api import router as profile_router
 from hiresense.research.api import router as research_router
 from hiresense.scheduler.api import router as scheduler_router
+from hiresense.shared.config import Settings
+from hiresense.shared.kernel import (
+    SecurityHeadersMiddleware,
+    SlidingWindowRateLimiter,
+    register_domain_exception_handlers,
+)
+from hiresense.shared.observability import setup_telemetry
+from hiresense.shared.ports import LLMTimeoutError
+from hiresense.submission.api import router as submission_router
 from hiresense.tracking.api import router as tracking_router
 
 
@@ -120,9 +123,6 @@ def create_app() -> FastAPI:
         allow_credentials=True,
         allow_methods=settings.cors_allow_methods,
         allow_headers=settings.cors_allow_headers,
-        # Pagination total on list endpoints travels in a response header; it
-        # must be allow-listed or the browser can't read it cross-origin.
-        expose_headers=["X-Total-Count"],
     )
     app.add_middleware(SecurityHeadersMiddleware)
 
@@ -355,6 +355,22 @@ def create_app() -> FastAPI:
     app.state.inbox = inbox.provider
     app.include_router(inbox_router)
 
+    # --- Agenda (daily to-do list + interview rounds; derived from the modules above) ---
+    agenda = build_agenda(
+        infra,
+        tracking_service=tracking.service,
+        status_history=tracking.status_history_read,
+        outreach_repo=outreach.repository,
+        job_query=ingestion.job_query,
+        count_pending_signals=lambda: inbox.provider.get_repo().count(SignalState.PENDING),
+        has_profile=profile.service.has_profile,
+        has_jobs=lambda: (
+            ingestion.boards_jobs_repo.has_any() or ingestion.portals_jobs_repo.has_any()
+        ),
+    )
+    app.state.agenda = agenda.provider
+    app.include_router(agenda_router)
+
     # --- Submission queue (Autopilot Phase 5: auto-apply) ---
     submission = build_submission(
         infra,
@@ -393,6 +409,7 @@ def create_app() -> FastAPI:
         inbox_processing_service=inbox.service,
         autopilot_pipeline_service=autopilot.service if autopilot is not None else None,
         opportunities_service=opportunities.service,
+        agenda_service=agenda.service,
     )
     app.state.scheduler = scheduler_build.provider
     app.state.scheduler_runner = scheduler_build.runner

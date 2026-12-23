@@ -35,10 +35,10 @@ describe('DashboardComponent', () => {
     expect(fixture.nativeElement.querySelector('.dashboard-layout.sidebar-open')).toBeNull();
   });
 
-  it('renders exactly five hub links in the sidebar', () => {
+  it('renders exactly six hub links in the sidebar', () => {
     const fixture = mount();
     const links = fixture.nativeElement.querySelectorAll('aside.sidebar nav a');
-    expect(links.length).toBe(5);
+    expect(links.length).toBe(6);
   });
 
   it('labels demo mode, links to the repository, and hides admin navigation', () => {
@@ -52,7 +52,7 @@ describe('DashboardComponent', () => {
       expect(banner.textContent).toContain('Synthetic data');
       expect(banner.textContent).toContain('Read-only');
       expect(banner.querySelector('a').href).toBe('https://github.com/StevSant/HireSense');
-      expect(links.length).toBe(4);
+      expect(links.length).toBe(5);
     } finally {
       (environment as unknown as { demo: boolean }).demo = false;
     }
@@ -91,6 +91,10 @@ describe('DashboardComponent', () => {
       'Sources',
       'Cover letters',
     ]);
+
+    // Today is a single page, so a tab bar with one tab would be noise.
+    cmp.activeHub.set('today');
+    expect(cmp.hubTabs()).toBeNull();
 
     cmp.activeHub.set(null);
     expect(cmp.hubTabs()).toBeNull();

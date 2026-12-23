@@ -29,10 +29,19 @@ async def _drain() -> int:
             logger.info("runner: nothing queued")
             return 0
 
-        driver = PlaywrightDriver(settings.apply_agent_cdp_url)
+        driver = PlaywrightDriver(
+            settings.apply_agent_cdp_url,
+            challenge_settle_ms=settings.apply_agent_challenge_settle_ms,
+            submit_confirm_ms=settings.apply_agent_submit_confirm_ms,
+        )
         await driver.start()
         try:
-            loop = AgentLoop(client, driver, max_steps=settings.apply_agent_max_steps)
+            loop = AgentLoop(
+                client,
+                driver,
+                max_steps=settings.apply_agent_max_steps,
+                submit_settle_ms=settings.apply_agent_submit_settle_ms,
+            )
             for attempt in attempts:
                 logger.info(
                     "runner: starting attempt %s -> %s (dry_run=%s)",

@@ -1,10 +1,11 @@
 from types import SimpleNamespace
 
 import pytest
-from httpx import ASGITransport, AsyncClient
 from fastapi import FastAPI
+from httpx import ASGITransport, AsyncClient
+
 from hiresense.identity.api.dependencies import require_auth
-from hiresense.profile.api.routes import router, get_profile_service
+from hiresense.profile.api.routes import get_profile_service, router
 from hiresense.profile.domain.models import CandidateProfile, CVSection
 from hiresense.profile.domain.translation_outcome import TranslationOutcome
 

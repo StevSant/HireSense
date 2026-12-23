@@ -18,4 +18,6 @@ export const environment = {
   // so the old 8-tick / 2-minute budget gave up long before it finished and the
   // banner was left claiming work that had already stopped being reported.
   closureRevalidateMaxPollTicks: 240,
+  agendaSnoozeDays: 3,
+  stalePostingDays: 45,
 };

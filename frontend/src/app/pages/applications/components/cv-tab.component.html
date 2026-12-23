@@ -67,6 +67,12 @@
     <div class="alert alert-error">{{ downloadError() }}</div>
   }
 
+  <app-keyword-report
+    [applicationId]="aggregate().id"
+    [language]="cvLanguage()"
+    [optimizationId]="optimization()?.id ?? null"
+  />
+
   <section class="pdf-preview">
     <div class="preview-header">
       <button class="btn-secondary" (click)="togglePreviewVisible()">

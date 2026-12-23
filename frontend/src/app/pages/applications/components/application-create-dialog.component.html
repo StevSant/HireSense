@@ -4,9 +4,44 @@
       <h2 id="create-dialog-title">New application</h2>
       <button class="btn-close" (click)="closed.emit()" aria-label="Close dialog">✕</button>
     </div>
-    <p class="hint">
-      Paste a job description below. Required skills will be extracted automatically.
-    </p>
+    <form class="link-import" (ngSubmit)="fetchDetails()">
+      <label for="create-link">Paste the job's link</label>
+      <div class="link-row">
+        <input
+          id="create-link"
+          name="link"
+          type="url"
+          maxlength="2048"
+          [ngModel]="link()"
+          (ngModelChange)="link.set($event)"
+          placeholder="https://…"
+        />
+        <button type="submit" class="btn-secondary" [disabled]="fetching() || !link().trim()">
+          {{ fetching() ? 'Reading…' : 'Fetch details' }}
+        </button>
+      </div>
+      @if (linkError()) {
+        <p class="link-note link-note-error" role="alert">{{ linkError() }}</p>
+      } @else if (existingApplicationId(); as existing) {
+        <p class="link-note" role="status">
+          You are already tracking this job.
+          <a [routerLink]="['/dashboard/applications', existing]">Open it</a>
+        </p>
+      } @else if (fetched()) {
+        <p class="link-note" role="status">Filled in from the page. Check it, then create.</p>
+      }
+      <details class="bookmarklet">
+        <summary>Add jobs from any site in one click</summary>
+        <p>
+          Drag this to your bookmarks bar, then click it while viewing a job:
+          <a class="bookmarklet-link" [href]="bookmarklet" (click)="$event.preventDefault()"
+            >+ HireSense</a
+          >
+        </p>
+      </details>
+    </form>
+
+    <p class="hint">Or fill it in yourself. Required skills are extracted automatically.</p>
 
     <div class="field">
       <label for="create-title">Title</label>

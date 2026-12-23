@@ -29,6 +29,13 @@
           @if (job().posted_date) {
             <span class="chip">📅 {{ job().posted_date | date: 'mediumDate' }}</span>
           }
+          @if (staleDays(); as days) {
+            <span
+              class="chip chip-stale"
+              title="Old listings are often filled or never closed. Check the company's own careers page before you spend time on it."
+              >Posted {{ days }} days ago — check it's still open</span
+            >
+          }
           @if (compensationHighlight()) {
             <span class="chip chip-comp" [title]="compensationHighlight()!"
               >💰 {{ compensationHighlight() }}</span

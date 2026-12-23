@@ -9,6 +9,9 @@ import { JobDescriptionComponent } from '../job-description/job-description.comp
 import { FeedbackControlsComponent } from '../feedback-controls/feedback-controls.component';
 import { FeedbackKind } from '@core/contracts/feedback-kind.model';
 import { CompanyLinkComponent } from '../../../../core/components/company-link';
+import { environment } from '../../../../../environments/environment';
+
+const MS_PER_DAY = 86_400_000;
 
 @Component({
   selector: 'app-job-detail-panel',
@@ -86,6 +89,14 @@ export class JobDetailPanelComponent {
       note: job.apply_access_note ?? '',
       paid,
     };
+  });
+
+  /** Days since posting, once that is long enough to doubt the job is still open. */
+  staleDays = computed<number | null>(() => {
+    const posted = this.job().posted_date;
+    if (!posted) return null;
+    const days = Math.floor((Date.now() - Date.parse(posted)) / MS_PER_DAY);
+    return days >= environment.stalePostingDays ? days : null;
   });
 
   metaChips = computed(() => {

@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
 import { Observable, Subject, of, throwError } from 'rxjs';
 import { ApplicationsService } from '../../core/services/applications.service';
 import { ResearchService } from '../../core/services/research.service';
@@ -111,6 +111,7 @@ interface SetupOptions {
   readonly batchEvaluate?: () => Observable<BatchEvaluationResponse>;
   readonly research?: () => Observable<CompanyResearch>;
   readonly refresh?: () => Observable<CompanyResearch>;
+  readonly queryParams?: Record<string, string>;
 }
 
 function setup(over: SetupOptions = {}) {
@@ -128,7 +129,7 @@ function setup(over: SetupOptions = {}) {
   const research = vi.fn(over.research ?? (() => of(makeResearch())));
   const refresh = vi.fn(over.refresh ?? (() => of(makeResearch())));
   const navigate = vi.fn();
-  const route = { snapshot: { queryParamMap: { has: () => false } } };
+  const route = { snapshot: { queryParamMap: convertToParamMap(over.queryParams ?? {}) } };
 
   TestBed.configureTestingModule({
     providers: [
@@ -473,6 +474,19 @@ describe('ApplicationsStore navigation', () => {
     store.openLeaderboardResult(makeBatchResult({ source: 'ingested', source_id: 'job-7' }));
 
     expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('opens the create dialog on a link handed over by ?add= and strips the flag', () => {
+    const { store, navigate } = setup({ queryParams: { add: 'https://jobs.example.com/1' } });
+
+    store.init();
+
+    expect(store.showCreateDialog()).toBe(true);
+    expect(store.createFromUrl()).toBe('https://jobs.example.com/1');
+    expect(navigate).toHaveBeenCalledWith(
+      [],
+      expect.objectContaining({ queryParams: {}, replaceUrl: true }),
+    );
   });
 
   it('closes the create dialog and opens the new application', () => {

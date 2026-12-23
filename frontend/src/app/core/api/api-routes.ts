@@ -28,6 +28,14 @@ export const API_ROUTES = {
       exportCsv: defineRoute('/admin/usage/export'),
     },
   },
+  agenda: {
+    root: defineRoute('/agenda'),
+    snooze: defineRoute('/agenda/snooze'),
+    interviews: defineRoute('/agenda/interviews'),
+    interview: defineRoute('/agenda/interviews/:id'),
+    calendar: defineRoute('/agenda/interviews/calendar.ics'),
+    interviewCalendar: defineRoute('/agenda/interviews/:id/calendar.ics'),
+  },
   analytics: {
     funnel: defineRoute('/analytics/funnel'),
     market: defineRoute('/analytics/market'),
@@ -40,6 +48,7 @@ export const API_ROUTES = {
   applications: {
     root: defineRoute('/applications'),
     coverLetters: defineRoute('/applications/cover-letters'),
+    importUrl: defineRoute('/applications/import-url'),
     byId: defineRoute('/applications/:id'),
     packet: defineRoute('/applications/:id/packet'),
     packetExport: defineRoute('/applications/:id/packet/export'),
@@ -47,6 +56,7 @@ export const API_ROUTES = {
     packetApprove: defineRoute('/applications/:id/packet/:packetId/approve'),
     packetRevoke: defineRoute('/applications/:id/packet/:packetId/revoke'),
     quality: defineRoute('/applications/:id/quality'),
+    keywordReport: defineRoute('/applications/:id/keyword-report'),
     jobSnapshot: defineRoute('/applications/:id/job-snapshot'),
     regenerateSkills: defineRoute('/applications/:id/job-snapshot/regenerate-skills'),
     match: defineRoute('/applications/:id/match', 'llm'),

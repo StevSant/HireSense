@@ -1,7 +1,7 @@
 import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { finalize } from 'rxjs';
 import { AuthService } from '../../core/services/auth.service';
 import { mapLoginError } from './login-error.util';
@@ -19,12 +19,23 @@ export class LoginComponent {
   error = signal('');
   loading = signal(false);
 
+  private readonly route = inject(ActivatedRoute);
   private readonly destroyRef = inject(DestroyRef);
 
   constructor(
     private auth: AuthService,
     private router: Router,
   ) {}
+
+  /** Back to the page the guard interrupted; only ever inside the app. */
+  private openApp(): void {
+    const target = this.route.snapshot.queryParamMap.get('returnUrl');
+    if (target?.startsWith('/dashboard')) {
+      this.router.navigateByUrl(target);
+    } else {
+      this.router.navigate(['/dashboard']);
+    }
+  }
 
   onSubmit(): void {
     this.loading.set(true);
@@ -38,7 +49,7 @@ export class LoginComponent {
       .subscribe({
         next: (user) => {
           if (user) {
-            this.router.navigate(['/dashboard']);
+            this.openApp();
           } else {
             // A rejected credential arrives on the error path, so reaching here
             // means the credential was accepted but the follow-up /auth/me probe

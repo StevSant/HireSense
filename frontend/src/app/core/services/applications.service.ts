@@ -13,6 +13,8 @@ import { ApplicationInterviewPrep } from '@core/contracts/application-interview-
 import { CoverLetter } from '@core/contracts/cover-letter.model';
 import { CoverLetterLibraryItem } from '@core/contracts/cover-letter-library-item.model';
 import { ApplicationPacket } from '@core/contracts/application-packet.model';
+import { PostingDraft } from '@core/contracts/posting-draft.model';
+import { KeywordReport } from '@core/contracts/keyword-report.model';
 
 @Injectable({ providedIn: 'root' })
 export class ApplicationsService {
@@ -104,6 +106,17 @@ export class ApplicationsService {
     posted_date?: string;
   }): Observable<ApplicationAggregate> {
     return this.api.post<ApplicationAggregate>(API_ROUTES.applications.root(), payload);
+  }
+
+  /** Read a posting's page and return its fields for review. Saves nothing. */
+  importFromUrl(url: string): Observable<PostingDraft> {
+    return this.api.post<PostingDraft>(API_ROUTES.applications.importUrl(), { url });
+  }
+
+  keywordReport(id: string, language: 'en' | 'es'): Observable<KeywordReport> {
+    return this.api.get<KeywordReport>(API_ROUTES.applications.keywordReport({ id }), {
+      params: new HttpParams().set('language', language),
+    });
   }
 
   remove(id: string): Observable<void> {

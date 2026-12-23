@@ -37,4 +37,27 @@ class BrowserDriver(Protocol):
         """
         ...
 
+    async def describe_target(self, selector: str) -> dict:
+        """What `selector` resolves to in the live page, right now.
+
+        Returns ``{"count": n, "label": str | None, "field_type": str | None}``.
+        `count` is how many elements the selector matches, using the same
+        engine `fill`/`click` use; `label` and `field_type` describe the match
+        and are only read when `count` is exactly 1. The loop compares them to
+        what the serializer observed before it types or clicks anything.
+        """
+        ...
+
+    async def control_detached(self, selector: str) -> bool:
+        """True once `selector` matches nothing, within the confirm window.
+
+        Called after a live submit click. The control leaving the DOM --
+        navigation to a confirmation page, or the form being replaced -- is
+        necessary but NOT sufficient evidence the submission landed: an SPA may
+        swap it for a spinner and re-render the form. The loop follows up with
+        its own settle-and-recheck. False (or an error) means it could not be
+        confirmed, and the loop escalates.
+        """
+        ...
+
     async def close(self) -> None: ...

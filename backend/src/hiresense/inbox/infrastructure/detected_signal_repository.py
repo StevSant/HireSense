@@ -5,9 +5,9 @@ import uuid as uuid_mod
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
-from hiresense.shared.infrastructure import SqlRepository
 from hiresense.inbox.domain import DetectedSignal, EmailSignalKind, SignalState
 from hiresense.inbox.infrastructure.detected_signal_orm import DetectedSignalOrm
+from hiresense.shared.infrastructure import SqlRepository
 
 
 def _to_domain(row: DetectedSignalOrm) -> DetectedSignal:
@@ -28,6 +28,13 @@ def _to_domain(row: DetectedSignalOrm) -> DetectedSignal:
         state=SignalState(row.state),
         created_at=row.created_at,
     )
+
+
+def _filtered(state: SignalState | None):
+    stmt = select(DetectedSignalOrm)
+    if state is not None:
+        stmt = stmt.where(DetectedSignalOrm.state == state.value)
+    return stmt
 
 
 class DetectedSignalRepositoryImpl(SqlRepository):
@@ -61,11 +68,19 @@ class DetectedSignalRepositoryImpl(SqlRepository):
             session.refresh(row)
             return _to_domain(row)
 
-    def list(self, state: SignalState | None = None) -> list[DetectedSignal]:
-        stmt = select(DetectedSignalOrm).order_by(DetectedSignalOrm.received_at.desc())
-        if state is not None:
-            stmt = stmt.where(DetectedSignalOrm.state == state.value)
+    def list(
+        self, state: SignalState | None = None, *, limit: int | None = None, offset: int = 0
+    ) -> list[DetectedSignal]:
+        stmt = (
+            _filtered(state)
+            .order_by(DetectedSignalOrm.received_at.desc(), DetectedSignalOrm.id)
+            .limit(limit)
+            .offset(offset)
+        )
         return self._select_all(stmt, _to_domain)
+
+    def count(self, state: SignalState | None = None) -> int:
+        return self._count(_filtered(state))
 
     def get(self, id: uuid_mod.UUID) -> DetectedSignal | None:
         return self._get_by_pk(DetectedSignalOrm, id, _to_domain)

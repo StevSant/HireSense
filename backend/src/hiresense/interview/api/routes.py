@@ -16,6 +16,7 @@ from hiresense.interview.api.schemas import (
 )
 from hiresense.interview.domain.models import Competency
 from hiresense.interview.domain.services import InterviewPrepService, StoryService
+from hiresense.shared.kernel import Page, PageParams, get_wide_page_params
 
 router = APIRouter(prefix="/interview", tags=["interview"], dependencies=[Depends(require_auth)])
 
@@ -44,11 +45,12 @@ def create_story(
     return StoryResponse.model_validate(story)
 
 
-@router.get("/stories", response_model=list[StoryResponse])
+@router.get("/stories", response_model=Page[StoryResponse])
 def list_stories(
     competency: str | None = None,
+    page: PageParams = Depends(get_wide_page_params),
     service: StoryService = Depends(get_story_service),
-) -> list[StoryResponse]:
+) -> Page[StoryResponse]:
     competency_enum: Competency | None = None
     if competency is not None:
         try:
@@ -57,8 +59,12 @@ def list_stories(
             raise HTTPException(
                 status_code=422, detail=f"Invalid competency: {competency}"
             ) from exc
-    stories = service.list(competency=competency_enum)
-    return [StoryResponse.model_validate(s) for s in stories]
+    stories = service.list(competency=competency_enum, limit=page.limit, offset=page.offset)
+    return Page[StoryResponse].of(
+        [StoryResponse.model_validate(s) for s in stories],
+        total=service.count(competency=competency_enum),
+        params=page,
+    )
 
 
 @router.get("/stories/{id}", response_model=StoryResponse)

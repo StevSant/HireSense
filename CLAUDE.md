@@ -62,14 +62,15 @@ export PATH="$HOME/AppData/Roaming/fnm/node-versions/v22.23.1/installation:$PATH
 ```
 
 **Prettier before pushing.** CI runs `prettier --check "src/**/*.{ts,html,css,scss,json}"`.
-Two traps when checking locally:
+Never build the file list from `git status --porcelain` — it collapses untracked
+directories into one entry, so every file inside a newly created folder is silently
+skipped and only CI catches it. Format all of `src`, or list files from
+`git diff --name-only origin/main...HEAD`.
 
-- Never build the file list from `git status --porcelain` — it collapses untracked
-  directories into one entry, so every file inside a newly created folder is silently
-  skipped and only CI catches it. Format all of `src`, or list files from
-  `git diff --name-only origin/main...HEAD`.
-- A bare `npx prettier --check "src/**/*"` flags all ~435 files on a CRLF checkout while
-  passing in CI (LF). Pass `--end-of-line auto` when checking explicit paths.
+Line endings are pinned to LF by the repo-root `.gitattributes`, so prettier and ruff
+agree with CI on any OS. A checkout made before that file landed may still hold CRLF
+copies; refresh it once with `git rm --cached -r -q . && git reset --hard` (clean tree
+only).
 
 ### Auto-apply agent (`uv run apply-agent`)
 
@@ -115,6 +116,12 @@ Anything the agent cannot ground lands in the review queue at `/submission` in t
 Answers you give there are written back to `ApplyProfile.screening_answers`, so the same
 question is never asked twice — that write-back is what lets the queue drain over time.
 
+**The audit tape is kept forever by default.** Unlike every other operational table,
+`submission_events` has no retention timer: it is the evidence of what went out under your
+name and why. `SUBMISSION_MECHANICAL_EVENT_RETENTION_DAYS` (default `0` = never) can opt in to
+pruning old navigate steps only; fill, click, upload, decision, done, escalation, submit and
+error entries are never deleted (`submission/domain/mechanical_event_kinds.py`).
+
 Kill it without a redeploy from the admin scheduler toggles, or by setting
 `AUTOPILOT_SUBMIT_ENABLED=false`.
 
@@ -145,7 +152,7 @@ The main checkout may be shared with another active session (and lives under One
 
 ### Backend — hexagonal, bounded contexts
 
-`src/hiresense/<module>/` per bounded context (`ingestion`, `matching`, `applications`, `tracking`, `profile`, `admin`, `analytics`, `outreach`, `autohunt`, `preference`, `interview`, `research`, `optimization`, `identity`, …), each layered `api → domain ← infrastructure`:
+`src/hiresense/<module>/` per bounded context (`ingestion`, `matching`, `applications`, `tracking`, `agenda`, `profile`, `admin`, `analytics`, `outreach`, `autohunt`, `preference`, `interview`, `research`, `optimization`, `identity`, …), each layered `api → domain ← infrastructure`:
 
 - `domain/` is pure Pydantic + business logic. It imports **nothing** from `infrastructure/` and **no** framework packages (`sqlalchemy`, `langchain*`, `httpx`). It depends only on ports (`Protocol`s).
 - `infrastructure/` holds SQLAlchemy `*Orm` classes and repositories that map ORM ↔ domain models. Stateless modules have no `ports/`/`infrastructure/` at all — don't add empty placeholders.

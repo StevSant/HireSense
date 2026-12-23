@@ -1,0 +1,174 @@
+<div class="page today">
+  <header class="page-header">
+    <div>
+      <h1>Today</h1>
+      <p class="muted">{{ today | date: 'EEEE, MMMM d' }}</p>
+    </div>
+    <div class="header-actions">
+      @if (hasInterviews()) {
+        <button type="button" class="btn-secondary" (click)="exportCalendar()">
+          Export interviews (.ics)
+        </button>
+      }
+      <a class="btn-primary" routerLink="/dashboard/applications" [queryParams]="{ add: '' }"
+        >+ Add a job</a
+      >
+    </div>
+  </header>
+
+  @if (error()) {
+    <div class="alert alert-error load-error" role="alert">
+      <span>{{ error() }}</span>
+      <button type="button" class="btn-ghost btn-sm" (click)="load()">Reload</button>
+    </div>
+  }
+
+  @if (agenda(); as a) {
+    @if (setupPending()) {
+      <section class="card setup" aria-labelledby="setup-title">
+        <h2 id="setup-title">Get set up</h2>
+        <ol>
+          @for (step of setupSteps(); track step.key) {
+            <li [class.done]="step.done">
+              <span class="step-mark" aria-hidden="true">{{ step.done ? '✓' : $index + 1 }}</span>
+              <div>
+                @if (step.done) {
+                  <span class="step-label">{{ step.label }}</span>
+                  <span class="visually-hidden">(done)</span>
+                } @else {
+                  <a class="step-label" [routerLink]="step.path">{{ step.label }}</a>
+                  <p class="muted">{{ step.hint }}</p>
+                }
+              </div>
+            </li>
+          }
+        </ol>
+      </section>
+    }
+
+    <section class="stats" aria-label="Pipeline this week">
+      <div class="stat stat-goal">
+        <span class="stat-value"
+          >{{ a.pipeline.applied_last_7_days }}<small> / {{ a.pipeline.weekly_goal }}</small></span
+        >
+        <span class="stat-label">Applied in the last 7 days</span>
+        <span
+          class="goal-bar"
+          role="progressbar"
+          aria-label="Weekly application goal"
+          aria-valuemin="0"
+          aria-valuemax="100"
+          [attr.aria-valuenow]="goalPercent()"
+          ><span [style.width.%]="goalPercent()"></span
+        ></span>
+      </div>
+      <div class="stat">
+        <span class="stat-value">{{ a.pipeline.active }}</span>
+        <span class="stat-label">Active applications</span>
+      </div>
+      <div class="stat">
+        <span class="stat-value">{{ a.pipeline.interviewing }}</span>
+        <span class="stat-label">Interviewing</span>
+      </div>
+      <div class="stat">
+        <span class="stat-value">{{ a.pipeline.offers }}</span>
+        <span class="stat-label">Offers</span>
+      </div>
+    </section>
+
+    @if (a.pending_inbox_signals > 0) {
+      <a class="inbox-banner" routerLink="/dashboard/applications/signals">
+        {{ a.pending_inbox_signals }}
+        {{ a.pending_inbox_signals === 1 ? 'email update needs' : 'email updates need' }} your
+        review →
+      </a>
+    }
+
+    @for (section of sections(); track section.priority) {
+      <section class="agenda-section" [attr.data-priority]="section.priority">
+        <h2>
+          {{ section.label }} <span class="count">{{ section.items.length }}</span>
+        </h2>
+        <ul>
+          @for (row of section.items; track row.key) {
+            <li class="agenda-item">
+              <div class="item-main">
+                <span class="kind">{{ row.kindLabel }}</span>
+                <a
+                  class="item-title"
+                  [routerLink]="['/dashboard/applications', row.item.application_id]"
+                  >{{ row.item.title }} · {{ row.item.company }}</a
+                >
+                <p class="item-reason">
+                  @if (row.item.kind === 'interview_upcoming') {
+                    <strong>{{ row.item.since | date: 'EEE, MMM d, h:mm a' }}</strong> ·
+                  }
+                  {{ row.item.reason }}
+                </p>
+              </div>
+              <div class="item-actions">
+                @if (row.item.kind === 'follow_up') {
+                  <button
+                    type="button"
+                    class="btn-ghost btn-sm"
+                    [disabled]="busyKey() === row.key"
+                    (click)="markFollowedUp(row.item)"
+                  >
+                    I already sent it
+                  </button>
+                }
+                @if (row.item.kind === 'no_response') {
+                  <button
+                    type="button"
+                    class="btn-ghost btn-sm"
+                    [disabled]="busyKey() === row.key"
+                    (click)="close(row.item)"
+                  >
+                    Close it
+                  </button>
+                }
+                @if (row.item.kind === 'apply' && row.item.url) {
+                  <a
+                    class="btn-ghost btn-sm"
+                    [href]="row.item.url"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    >Open posting ↗</a
+                  >
+                }
+                @if (row.item.kind !== 'interview_upcoming') {
+                  <button
+                    type="button"
+                    class="btn-ghost btn-sm"
+                    [disabled]="busyKey() === row.key"
+                    (click)="snooze(row.item)"
+                  >
+                    Snooze {{ snoozeDays }} days
+                  </button>
+                }
+                <a
+                  class="btn-secondary btn-sm"
+                  [routerLink]="row.action.path"
+                  [queryParams]="row.action.queryParams"
+                  >{{ row.action.label }}</a
+                >
+              </div>
+            </li>
+          }
+        </ul>
+      </section>
+    } @empty {
+      @if (!setupPending()) {
+        <div class="card caught-up">
+          <h2>You're all caught up</h2>
+          <p class="muted">
+            Nothing needs you right now. A good moment to
+            <a routerLink="/dashboard/ingestion">look for new jobs</a>.
+          </p>
+        </div>
+      }
+    }
+  } @else if (!error()) {
+    <p class="muted">Loading…</p>
+  }
+</div>

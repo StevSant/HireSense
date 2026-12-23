@@ -5,17 +5,17 @@ from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import delete, func, select, update
 
-from hiresense.shared.infrastructure import SqlRepository
 from hiresense.ingestion.domain.closure_detector import OpenJob, detect_closures
 from hiresense.ingestion.domain.content_hash import content_hash
 from hiresense.ingestion.domain.identity import identity_key
-from hiresense.ingestion.domain.tracked_job_fields import diff_job_fields
 from hiresense.ingestion.domain.job_list_criteria import JobListCriteria
-from hiresense.shared.kernel import as_utc
 from hiresense.ingestion.domain.models import NormalizedJob
+from hiresense.ingestion.domain.tracked_job_fields import diff_job_fields
 from hiresense.ingestion.domain.upsert_result import UpsertResult
 from hiresense.ingestion.infrastructure.models import IngestedJob
 from hiresense.ingestion.ports.jobs_repository import QualityUpdate, ScoreUpdate, UpsertOutcome
+from hiresense.shared.infrastructure import SqlRepository
+from hiresense.shared.kernel import as_utc
 
 if TYPE_CHECKING:
     from hiresense.ingestion.ports.jobs_repository import JobsRepositoryPort
@@ -340,6 +340,11 @@ class JobsRepository(SqlRepository):
             ).all():
                 row.last_checked_at = now
             session.commit()
+
+    def has_any(self) -> bool:
+        stmt = select(IngestedJob.id).where(IngestedJob.bucket == self._bucket).limit(1)
+        with self._session_factory() as session:
+            return session.scalar(stmt) is not None
 
     def list_all(self) -> list[NormalizedJob]:
         stmt = select(IngestedJob).where(IngestedJob.bucket == self._bucket)

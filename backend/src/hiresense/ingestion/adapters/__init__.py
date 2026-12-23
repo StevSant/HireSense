@@ -5,8 +5,9 @@ from hiresense.ingestion.adapters.auto_portal_adapter import AutoPortalAdapter
 from hiresense.ingestion.adapters.crunchboard import CrunchBoardAdapter
 from hiresense.ingestion.adapters.csv_import import CSVImportAdapter
 from hiresense.ingestion.adapters.dice import DiceAdapter
-from hiresense.ingestion.adapters.getonboard import GetOnBoardAdapter
 from hiresense.ingestion.adapters.generic_scraper_adapter import GenericScraperAdapter
+from hiresense.ingestion.adapters.getonboard import GetOnBoardAdapter
+from hiresense.ingestion.adapters.globant_adapter import GlobantAdapter
 from hiresense.ingestion.adapters.greenhouse_adapter import GreenhouseAdapter
 from hiresense.ingestion.adapters.himalayas import HimalayasAdapter
 from hiresense.ingestion.adapters.hn_hiring import HNHiringAdapter
@@ -28,7 +29,6 @@ from hiresense.ingestion.adapters.weworkremotely import WeWorkRemotelyAdapter
 from hiresense.ingestion.adapters.workable_adapter import WorkableAdapter
 from hiresense.ingestion.adapters.workday_adapter import WorkdayAdapter
 from hiresense.ingestion.adapters.yc_jobs import YCJobsAdapter
-from hiresense.ingestion.adapters.globant_adapter import GlobantAdapter
 from hiresense.ingestion.adapters.ziprecruiter import ZipRecruiterAdapter
 
 __all__ = [

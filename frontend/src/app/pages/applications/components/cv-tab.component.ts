@@ -14,6 +14,7 @@ import { ApplicationsService } from '../../../core/services/applications.service
 import { CvOptimizationRunnerService } from '../../../core/services/cv-optimization-runner.service';
 import { ApplicationAggregate } from '@core/contracts/application-aggregate.model';
 import { ClaimBlockerReason } from '@core/contracts/cv-optimization.model';
+import { KeywordReportComponent } from './keyword-report.component';
 import { environment } from '../../../../environments/environment';
 
 type ViewMode = 'changes' | 'full';
@@ -22,6 +23,7 @@ type PreviewSource = 'original' | 'optimized';
 @Component({
   selector: 'app-cv-tab',
   standalone: true,
+  imports: [KeywordReportComponent],
   templateUrl: './cv-tab.component.html',
   styleUrl: './cv-tab.component.scss',
 })

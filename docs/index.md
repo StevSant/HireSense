@@ -52,8 +52,9 @@ cp .env.example .env                  # set POSTGRES_PASSWORD — it has no defa
 cp backend/.env.example backend/.env  # set AUTH_PASSWORD and JWT_SECRET_KEY
 
 docker compose up --build             # db :5432 · app :8000 · frontend :4200 · Grafana :3000
-docker compose exec app uv run python -m alembic upgrade head   # create the schema
 ```
+
+The app container applies database migrations each time it starts.
 
 !!! warning "The shipped placeholders are rejected at startup"
 

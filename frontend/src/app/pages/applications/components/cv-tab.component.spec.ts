@@ -86,6 +86,16 @@ describe('CvTabComponent', () => {
       downloadCvPdf: () => of(new Blob(['cv'])),
       downloadOriginalCvPdf: () => of(new Blob(['cv'])),
       fetchCvPdf: () => of(new Blob(['pdf'])),
+      keywordReport: () =>
+        of({
+          tailored: false,
+          cv_language: 'en',
+          coverage: null,
+          present: [],
+          recoverable: [],
+          missing: [],
+          warnings: [],
+        }),
       ...service,
     };
 

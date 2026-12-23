@@ -17,4 +17,7 @@ COPY alembic.ini .
 
 EXPOSE 8000
 
-CMD ["uv", "run", "uvicorn", "hiresense.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000"]
+# Migrate, then serve. Safe because the app runs as exactly one worker, so two
+# processes never race to upgrade. A failed migration stops the container instead
+# of serving against an old schema.
+CMD ["sh", "-c", "uv run python -m alembic upgrade head && exec uv run uvicorn hiresense.main:create_app --factory --host 0.0.0.0 --port 8000"]

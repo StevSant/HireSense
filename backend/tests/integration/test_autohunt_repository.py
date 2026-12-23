@@ -52,3 +52,18 @@ def test_prune_older_than():
     removed = repo.prune_older_than(datetime.now(timezone.utc) + timedelta(days=1))
     assert removed == 1
     assert repo.latest() is None
+
+
+def test_list_recent_pages_with_offset_and_counts_all_rows():
+    repo = DigestRepository(session_factory=_factory())
+    now = datetime.now(timezone.utc)
+    for days in (3, 2, 1):
+        repo.add(_digest(now - timedelta(days=days)))
+
+    first = repo.list_recent(2, "created_desc")
+    rest = repo.list_recent(2, "created_desc", offset=2)
+
+    assert len(first) == 2
+    assert len(rest) == 1
+    assert {d.id for d in first}.isdisjoint({d.id for d in rest})
+    assert repo.count() == 3

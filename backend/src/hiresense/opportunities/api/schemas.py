@@ -33,13 +33,6 @@ class OpportunityResponse(BaseModel):
     model_config = {"from_attributes": True}
 
 
-class PaginatedOpportunitiesResponse(BaseModel):
-    items: list[OpportunityResponse]
-    total: int
-    page: int
-    page_size: int
-
-
 class FetchOpportunitiesResponse(BaseModel):
     sources: dict
     inserted: int = 0

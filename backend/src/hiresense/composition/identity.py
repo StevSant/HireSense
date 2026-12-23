@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from hiresense.shared.config import Settings
 from hiresense.identity.api.provider import IdentityProvider
+from hiresense.shared.config import Settings
 
 
 def build_identity(settings: Settings) -> IdentityProvider:

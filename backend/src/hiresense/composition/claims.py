@@ -2,10 +2,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from hiresense.composition.shared_infra import SharedInfra
 from hiresense.claims.api.provider import ClaimsProvider
 from hiresense.claims.domain import CandidateClaimService
 from hiresense.claims.infrastructure import CandidateClaimRepository
+from hiresense.composition.shared_infra import SharedInfra
 
 
 @dataclass(frozen=True)

@@ -9,8 +9,8 @@ from hiresense.preference.domain.explanation import PreferenceExplanation, build
 from hiresense.preference.domain.feedback_kind import FeedbackKind
 from hiresense.preference.domain.feedback_signal import FeedbackSignal
 from hiresense.preference.domain.feedback_source import FeedbackSource
-from hiresense.preference.domain.preference_model import PreferenceModel
 from hiresense.preference.domain.outcome_observation import OutcomeObservation
+from hiresense.preference.domain.preference_model import PreferenceModel
 from hiresense.preference.domain.signal_contribution import SignalContribution
 from hiresense.preference.domain.taste_calculator import TasteVectorCalculator
 from hiresense.preference.domain.weight_nudge_calculator import WeightNudgeCalculator
@@ -163,8 +163,11 @@ class PreferenceService:
             )
         return view
 
-    def list_signals(self) -> list[FeedbackSignal]:
-        return self._repo.list_signals()
+    def list_signals(self, *, limit: int | None = None, offset: int = 0) -> list[FeedbackSignal]:
+        return self._repo.list_signals(limit=limit, offset=offset)
+
+    def count_signals(self) -> int:
+        return self._repo.count_signals()
 
     async def explain(self) -> PreferenceExplanation:
         model = self._repo.get_model()

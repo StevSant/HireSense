@@ -42,10 +42,28 @@ describe('demoApiInterceptor', () => {
     expect(detail.title).toBeTruthy();
   });
 
+  it('serves the Today landing page with work to do', async () => {
+    const http = setup();
+    const agenda = await firstValueFrom(
+      http.get<{ items: { application_id: string }[]; setup: { done: boolean }[] }>('/api/agenda'),
+    );
+    const { items: applications } = await firstValueFrom(
+      http.get<{ items: { id: string }[] }>('/api/applications'),
+    );
+    const interviews = await firstValueFrom(
+      http.get<{ scheduled_at: string }[]>('/api/agenda/interviews?application_id=demo-app-1'),
+    );
+
+    expect(agenda.setup.every((step) => step.done)).toBe(true);
+    const known = applications.map((application) => application.id);
+    expect(agenda.items.every((item) => known.includes(item.application_id))).toBe(true);
+    expect(interviews.some((round) => Date.parse(round.scheduled_at) > Date.now())).toBe(true);
+  });
+
   it('returns prepared pipeline and analytics content', async () => {
     const http = setup();
-    const applications = await firstValueFrom(
-      http.get<{ id: string; has_match: boolean }[]>('/api/applications'),
+    const { items: applications } = await firstValueFrom(
+      http.get<{ items: { id: string; has_match: boolean }[] }>('/api/applications'),
     );
     const funnel = await firstValueFrom(
       http.get<{ total_applications: number; stages: unknown[] }>('/api/analytics/funnel'),

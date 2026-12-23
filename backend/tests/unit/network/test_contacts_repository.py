@@ -7,8 +7,11 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from hiresense.network.infrastructure import (  # noqa: F401 (registers table)
+    ContactsRepository,
+    NetworkContactOrm,
+)
 from hiresense.shared.infrastructure.database import Base
-from hiresense.network.infrastructure import ContactsRepository, NetworkContactOrm  # noqa: F401 (registers table)
 
 
 @pytest.fixture

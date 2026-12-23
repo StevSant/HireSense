@@ -64,8 +64,13 @@ class StoryService:
             raise ValueError(f"Story {id} not found")
         return story
 
-    def list(self, competency: Competency | None = None) -> list[Story]:
-        return self._repo.list_all(competency=competency)
+    def list(
+        self, competency: Competency | None = None, *, limit: int | None = None, offset: int = 0
+    ) -> list[Story]:
+        return self._repo.list_all(competency=competency, limit=limit, offset=offset)
+
+    def count(self, competency: Competency | None = None) -> int:
+        return self._repo.count(competency=competency)
 
     def update(self, id: uuid_mod.UUID, **fields) -> Story:
         story = self.get(id)

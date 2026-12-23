@@ -1,0 +1,72 @@
+@use '../../../../styles/index' as *;
+
+.keywords {
+  @include card-base;
+  padding: 1rem 1.25rem;
+  margin-bottom: 1rem;
+
+  h4 {
+    margin: 0.85rem 0 0.4rem;
+    font-size: 0.85rem;
+  }
+}
+
+.keywords-header {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+}
+
+.coverage {
+  font-family: var(--font-display);
+  font-size: 1.2rem;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.muted {
+  color: var(--text-muted);
+  font-size: 0.875rem;
+}
+
+.keyword-error {
+  margin-bottom: 1rem;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  list-style: none;
+
+  li {
+    padding: 0.15rem 0.6rem;
+    border-radius: var(--radius-full);
+    font-size: 0.8rem;
+    background: var(--bg-inset);
+    color: var(--text-secondary);
+  }
+}
+
+.recoverable li {
+  background: var(--warning-bg);
+  color: var(--text-primary);
+}
+
+.missing li {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+.present li {
+  background: var(--success-bg);
+  color: var(--success);
+}
+
+.warnings {
+  margin-top: 0.85rem;
+  padding: 0.6rem 0.75rem 0.6rem 1.75rem;
+  border-radius: var(--radius-md);
+  background: var(--warning-bg);
+  font-size: 0.85rem;
+}

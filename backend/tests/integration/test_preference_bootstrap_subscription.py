@@ -23,17 +23,17 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from hiresense.shared.adapters.event_bus import InMemoryEventBus
 from hiresense.composition.preference import build_preference
 from hiresense.composition.shared_infra import SharedInfra
-from hiresense.shared.config import Settings
-from hiresense.shared.infrastructure.database import Base
-from hiresense.shared.kernel.events import TrackingStatusChangedEvent
 from hiresense.preference.domain import FeedbackKind, FeedbackSource
 from hiresense.preference.infrastructure.orm import (  # noqa: F401  registers tables
     FeedbackSignalOrm,
     PreferenceModelOrm,
 )
+from hiresense.shared.adapters.event_bus import InMemoryEventBus
+from hiresense.shared.config import Settings
+from hiresense.shared.infrastructure.database import Base
+from hiresense.shared.kernel.events import TrackingStatusChangedEvent
 
 _DIM = 768
 _NON_ZERO_EMBEDDING = [1.0] + [0.0] * (_DIM - 1)

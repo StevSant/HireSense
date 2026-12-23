@@ -2,8 +2,8 @@ from __future__ import annotations
 
 from sqlalchemy import select
 
-from hiresense.shared.infrastructure import SqlRepository
 from hiresense.scheduler.infrastructure.job_toggle_orm import JobToggleOrm
+from hiresense.shared.infrastructure import SqlRepository
 
 
 class JobToggleRepositoryImpl(SqlRepository):

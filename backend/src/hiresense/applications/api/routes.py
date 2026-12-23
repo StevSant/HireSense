@@ -2,16 +2,15 @@ from __future__ import annotations
 
 import uuid as uuid_mod
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
-from fastapi.responses import StreamingResponse
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi.responses import JSONResponse, StreamingResponse
 
-from hiresense.shared.kernel import resolve_page_limit
-from hiresense.shared.ports import LatexCompileError
 from hiresense.applications.api.dependencies import (
     get_application_service,
     get_apply_service,
     get_artifact_service,
+    get_keyword_report_service,
+    get_link_import_service,
     get_packet_service,
 )
 from hiresense.applications.api.schemas import (
@@ -21,6 +20,7 @@ from hiresense.applications.api.schemas import (
     GenerateCoverLetterRequest,
     GenerateMatchRequest,
     GenerateOptimizationRequest,
+    ImportUrlRequest,
     UpdateJobSnapshotRequest,
 )
 from hiresense.applications.domain.aggregate import (
@@ -30,20 +30,26 @@ from hiresense.applications.domain.aggregate import (
     InterviewPrepView,
     MatchView,
 )
-from hiresense.applications.domain.application_service import ApplicationService
-from hiresense.applications.domain.apply_service import ApplyService
-from hiresense.applications.domain.autofill_plan_view import AutofillPlanView
-from hiresense.applications.domain.artifact_service import ArtifactService
 from hiresense.applications.domain.application_packet import (
     ApplicationPacket,
     ApplicationPacketNotReadyError,
     ApplicationPacketService,
 )
+from hiresense.applications.domain.application_service import ApplicationService
+from hiresense.applications.domain.apply_service import ApplyService
+from hiresense.applications.domain.artifact_service import ArtifactService
+from hiresense.applications.domain.autofill_plan_view import AutofillPlanView
+from hiresense.applications.domain.keyword_report import KeywordReport
+from hiresense.applications.domain.keyword_report_service import KeywordReportService
+from hiresense.applications.domain.link_import_service import LinkImportService
 from hiresense.applications.domain.pdf_quality import PdfInspection, inspect_pdf
+from hiresense.applications.domain.posting_draft import PostingDraft
 from hiresense.identity.api.dependencies import enforce_expensive_rate_limit, require_auth
 from hiresense.ingestion.api.dependencies import get_job_query
-from hiresense.ingestion.domain.models import NormalizedJob
 from hiresense.ingestion.domain.job_query_service import JobQueryService
+from hiresense.ingestion.domain.models import NormalizedJob
+from hiresense.shared.kernel import Page, PageParams, get_page_params
+from hiresense.shared.ports import LatexCompileError
 from hiresense.tracking.domain import InvalidStatusTransitionError
 
 router = APIRouter(
@@ -52,37 +58,34 @@ router = APIRouter(
     dependencies=[Depends(require_auth)],
 )
 
-# Fallbacks when the router is mounted without app.state.settings (bare-app unit
-# tests). Match the config defaults in config/groups/core.py.
-_DEFAULT_PAGE_SIZE = 100
-_MAX_PAGE_SIZE = 500
-
-
-def _page_size(request: Request, limit: int | None) -> int:
-    settings = getattr(request.app.state, "settings", None)
-    return resolve_page_limit(
-        limit,
-        default=settings.default_page_size if settings is not None else _DEFAULT_PAGE_SIZE,
-        maximum=settings.max_page_size if settings is not None else _MAX_PAGE_SIZE,
-    )
-
-
 # -------- application CRUD --------------------------------------------
 
 
-@router.get("/cover-letters", response_model=list[CoverLetterLibraryItem])
+@router.get("/cover-letters", response_model=Page[CoverLetterLibraryItem])
 def list_all_cover_letters(
-    request: Request,
-    response: Response,
-    limit: int | None = Query(None, ge=1),
-    offset: int = Query(0, ge=0),
+    page: PageParams = Depends(get_page_params),
     service: ApplicationService = Depends(get_application_service),
-) -> list[CoverLetterLibraryItem]:
+) -> Page[CoverLetterLibraryItem]:
     """Cross-application cover letter library — one row per generated letter."""
-    page = _page_size(request, limit)
-    rows = service.list_all_cover_letters(limit=page, offset=offset)
-    response.headers["X-Total-Count"] = str(service.count_all_cover_letters())
-    return [CoverLetterLibraryItem(**row) for row in rows]
+    rows = service.list_all_cover_letters(limit=page.limit, offset=page.offset)
+    return Page[CoverLetterLibraryItem].of(
+        [CoverLetterLibraryItem(**row) for row in rows],
+        total=service.count_all_cover_letters(),
+        params=page,
+    )
+
+
+@router.post(
+    "/import-url",
+    response_model=PostingDraft,
+    dependencies=[Depends(enforce_expensive_rate_limit)],
+)
+async def import_from_url(
+    request: ImportUrlRequest,
+    service: LinkImportService = Depends(get_link_import_service),
+) -> PostingDraft:
+    """Read a public posting into a draft for review. Creates nothing."""
+    return await service.draft_from_url(request.url)
 
 
 @router.post("", response_model=ApplicationAggregate, status_code=201)
@@ -106,21 +109,20 @@ async def create_application(
     )
 
 
-@router.get("", response_model=list[ApplicationListItemResponse])
+@router.get("", response_model=Page[ApplicationListItemResponse])
 def list_applications(
-    request: Request,
-    response: Response,
-    limit: int | None = Query(None, ge=1),
-    offset: int = Query(0, ge=0),
+    page: PageParams = Depends(get_page_params),
     service: ApplicationService = Depends(get_application_service),
     job_query: JobQueryService = Depends(get_job_query),
-) -> list[ApplicationListItemResponse]:
-    page = _page_size(request, limit)
-    aggregates = service.list(limit=page, offset=offset)
-    response.headers["X-Total-Count"] = str(service.count())
+) -> Page[ApplicationListItemResponse]:
+    aggregates = service.list(limit=page.limit, offset=page.offset)
     job_ids = [str(a.job_id) for a in aggregates if a.job_id is not None]
     jobs_by_id = job_query.get_jobs_by_ids(job_ids) if job_ids else {}
-    return [_to_list_item(a, jobs_by_id) for a in aggregates]
+    return Page[ApplicationListItemResponse].of(
+        [_to_list_item(a, jobs_by_id) for a in aggregates],
+        total=service.count(),
+        params=page,
+    )
 
 
 def _to_list_item(
@@ -407,6 +409,16 @@ async def autofill_plan(
         return await service.autofill_plan(application_id)
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@router.get("/{application_id}/keyword-report", response_model=KeywordReport)
+def keyword_report(
+    application_id: uuid_mod.UUID,
+    language: str = "en",
+    service: KeywordReportService = Depends(get_keyword_report_service),
+) -> KeywordReport:
+    """Which of the posting's keywords the CV contains. No LLM involved."""
+    return service.build(application_id, language=language)
 
 
 @router.get("/{application_id}/cv.pdf")

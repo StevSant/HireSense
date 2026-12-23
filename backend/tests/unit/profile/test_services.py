@@ -1,9 +1,9 @@
 import pytest
-from hiresense.profile.domain.services import ProfileService
-from hiresense.profile.infrastructure import InMemoryProfileRepository
-from hiresense.profile.domain.latex_parser import LaTeXParser
-from hiresense.profile.domain.skill_extractor import SkillExtractor
 
+from hiresense.profile.domain.latex_parser import LaTeXParser
+from hiresense.profile.domain.services import ProfileService
+from hiresense.profile.domain.skill_extractor import SkillExtractor
+from hiresense.profile.infrastructure import InMemoryProfileRepository
 
 SAMPLE_TEX = r"""
 \documentclass{article}

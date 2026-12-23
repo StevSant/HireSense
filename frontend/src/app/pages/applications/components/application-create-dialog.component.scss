@@ -116,3 +116,64 @@
   justify-content: flex-end;
   margin-top: 1rem;
 }
+
+.link-import {
+  margin: 0.75rem 0 1rem;
+  padding: 0.85rem;
+  border-radius: var(--radius-md);
+  background: var(--bg-inset);
+
+  label {
+    display: block;
+    font-weight: 600;
+    font-size: 0.9em;
+    margin-bottom: 4px;
+  }
+}
+
+.link-row {
+  display: flex;
+  gap: 0.5rem;
+
+  button {
+    flex: none;
+  }
+}
+
+.link-note {
+  margin-top: 0.5rem;
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+
+  a {
+    color: var(--accent);
+  }
+}
+
+.link-note-error {
+  color: var(--danger);
+}
+
+.bookmarklet {
+  margin-top: 0.6rem;
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+
+  summary {
+    cursor: pointer;
+  }
+
+  p {
+    margin-top: 0.35rem;
+  }
+}
+
+.bookmarklet-link {
+  display: inline-block;
+  padding: 0.1rem 0.6rem;
+  border: 1px dashed var(--accent);
+  border-radius: var(--radius-sm);
+  color: var(--accent);
+  text-decoration: none;
+  cursor: grab;
+}

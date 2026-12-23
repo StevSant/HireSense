@@ -10,11 +10,6 @@ from hiresense.analytics.domain.funnel_service import (
     FunnelStage,
     SourceOutcome,
 )
-from hiresense.analytics.domain.search_focus_service import (
-    FocusItem,
-    SearchFocus,
-    SearchFocusService,
-)
 from hiresense.analytics.domain.market_service import (
     MarketIntel,
     MarketIntelService,
@@ -23,6 +18,11 @@ from hiresense.analytics.domain.market_service import (
     TrendPoint,
 )
 from hiresense.analytics.domain.salary import ParsedSalary, SalaryParser
+from hiresense.analytics.domain.search_focus_service import (
+    FocusItem,
+    SearchFocus,
+    SearchFocusService,
+)
 from hiresense.analytics.domain.skill_gap_service import SkillGap, SkillGapItem, SkillGapService
 from hiresense.analytics.domain.skill_normalizer import SkillNormalizer
 from hiresense.analytics.domain.target_salary_service import TargetSalary, TargetSalaryService

@@ -287,7 +287,7 @@ def test_list_returns_artifact_flags(client: TestClient):
     client.post("/applications", json={"title": "X", "company": "Y", "description": "Z"})
     resp = client.get("/applications")
     assert resp.status_code == 200
-    rows = resp.json()
+    rows = resp.json()["items"]
     assert len(rows) == 1
     row = rows[0]
     assert {"has_match", "has_optimization", "has_prep", "latest_match_score"} <= row.keys()
@@ -318,7 +318,7 @@ def test_list_manual_application_uses_persisted_metadata(client: TestClient):
         },
     )
 
-    row = client.get("/applications").json()[0]
+    row = client.get("/applications").json()["items"][0]
 
     assert row["location"] == "Quito"
     assert row["remote_modality"] == "remote"
@@ -348,7 +348,7 @@ def test_list_prefers_live_ingested_metadata_with_field_fallback(
     )
 
     try:
-        row = client.get("/applications").json()[0]
+        row = client.get("/applications").json()["items"][0]
     finally:
         FakeOrchestrator.jobs_by_id.clear()
 
@@ -364,12 +364,16 @@ def test_list_paginates_and_reports_total(client: TestClient):
         client.post("/applications", json={"title": f"T{i}", "company": "Y", "description": "Z"})
     resp = client.get("/applications", params={"limit": 2, "offset": 0})
     assert resp.status_code == 200
-    assert len(resp.json()) == 2
-    assert resp.headers["X-Total-Count"] == "3"
+    body = resp.json()
+    assert len(body["items"]) == 2
+    assert body["total"] == 3
+    assert body["total_pages"] == 2
+    assert "X-Total-Count" not in resp.headers
 
     page2 = client.get("/applications", params={"limit": 2, "offset": 2})
-    assert len(page2.json()) == 1
-    assert page2.headers["X-Total-Count"] == "3"
+    assert len(page2.json()["items"]) == 1
+    assert page2.json()["total"] == 3
+    assert page2.json()["offset"] == 2
 
 
 def test_list_rejects_invalid_pagination(client: TestClient):

@@ -5,13 +5,13 @@ from datetime import date, datetime, timezone
 
 from sqlalchemy import String, and_, cast, func, not_, or_, select
 
-from hiresense.shared.infrastructure import SqlRepository
 from hiresense.opportunities.domain.content_hash import content_hash
 from hiresense.opportunities.domain.identity import identity_key
 from hiresense.opportunities.domain.models import Opportunity, OpportunityKind
 from hiresense.opportunities.domain.upsert_result import UpsertResult
 from hiresense.opportunities.infrastructure.orm import OpportunityOrm
 from hiresense.opportunities.ports.repository import OpportunitySort, UpsertOutcome
+from hiresense.shared.infrastructure import SqlRepository
 
 _NOT_FUNDED = ("none", "n/a", "na", "no", "-", "unfunded", "self-funded")
 
@@ -128,7 +128,7 @@ class OpportunitiesRepository(SqlRepository):
                 )
             )
         if hide_stale:
-            today = date.today()
+            today = datetime.now(timezone.utc).date()
             deadline = func.coalesce(
                 OpportunityOrm.application_deadline,
                 OpportunityOrm.cfp_deadline,

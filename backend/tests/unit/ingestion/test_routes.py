@@ -1,6 +1,7 @@
 import pytest
-from httpx import ASGITransport, AsyncClient
 from fastapi import FastAPI
+from httpx import ASGITransport, AsyncClient
+
 from hiresense.identity.api.dependencies import require_auth
 from hiresense.ingestion.api import (
     get_ingestion_orchestrator,
@@ -375,6 +376,7 @@ async def test_list_jobs_strict_location_filters_non_matching() -> None:
 async def test_get_pre_ranker_returns_none_on_bare_app() -> None:
     """get_pre_ranker must return None defensively when app has no ingestion state."""
     from fastapi import FastAPI, Request
+
     from hiresense.ingestion.api.dependencies import get_pre_ranker
 
     bare_app = FastAPI()
@@ -394,6 +396,7 @@ async def test_get_pre_ranker_returns_none_on_bare_app() -> None:
 async def test_get_pre_ranker_returns_instance_when_provider_has_it() -> None:
     """get_pre_ranker returns the SemanticPreRanker when wired on app state."""
     from fastapi import FastAPI, Request
+
     from hiresense.ingestion.api.dependencies import get_pre_ranker
     from hiresense.ingestion.domain.semantic_pre_ranker import SemanticPreRanker
 

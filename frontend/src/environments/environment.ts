@@ -43,4 +43,9 @@ export const environment = {
   // so the old 8-tick / 2-minute budget gave up long before it finished and the
   // banner was left claiming work that had already stopped being reported.
   closureRevalidateMaxPollTicks: 240,
+  // How long 'Snooze' hides an item on the Today page.
+  agendaSnoozeDays: 3,
+  // Postings older than this are flagged as possibly stale before you apply.
+  // Mirrors the backend's AGENDA_STALE_POSTING_DAYS default.
+  stalePostingDays: 45,
 };

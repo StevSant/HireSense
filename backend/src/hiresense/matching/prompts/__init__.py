@@ -12,10 +12,10 @@ from hiresense.matching.prompts.dimension_rubric import (
     COMPENSATION,
     CULTURE_FIT,
     DIMENSION_NAMES,
-    DimensionRubric,
     GROWTH_POTENTIAL,
     INTERVIEW_READINESS,
     SENIORITY_FIT,
+    DimensionRubric,
 )
 
 __all__ = [

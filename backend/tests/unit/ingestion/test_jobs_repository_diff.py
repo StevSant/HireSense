@@ -4,8 +4,8 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
 from hiresense.ingestion.domain.models import NormalizedJob
-from hiresense.ingestion.infrastructure import JobsRepository
 from hiresense.ingestion.domain.upsert_result import UpsertResult
+from hiresense.ingestion.infrastructure import JobsRepository
 from hiresense.shared.infrastructure.database import Base
 
 

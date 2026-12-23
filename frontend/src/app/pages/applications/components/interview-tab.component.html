@@ -1,4 +1,7 @@
 <div class="interview-tab">
+  <app-interview-schedule [applicationId]="aggregate().id" (scheduled)="changed.emit()" />
+
+  <h3 class="section-title">Preparation</h3>
   <div class="controls">
     <button class="btn-primary" (click)="run()" [disabled]="running()">
       @if (running()) {

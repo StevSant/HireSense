@@ -15,7 +15,11 @@ export const routes: Routes = [
     loadComponent: () =>
       import('./pages/dashboard/dashboard.component').then((m) => m.DashboardComponent),
     children: [
-      { path: '', redirectTo: 'ingestion', pathMatch: 'full' },
+      { path: '', redirectTo: 'today', pathMatch: 'full' },
+      {
+        path: 'today',
+        loadComponent: () => import('./pages/today/today.component').then((m) => m.TodayComponent),
+      },
       {
         path: 'ingestion',
         loadComponent: () =>

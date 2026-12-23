@@ -12,8 +12,11 @@ class CoverLetterTemplateService:
     def __init__(self, repository: CoverLetterTemplateRepositoryPort) -> None:
         self._repo = repository
 
-    def list(self) -> list[CoverLetterTemplate]:
-        return self._repo.list_all()
+    def list(self, *, limit: int | None = None, offset: int = 0) -> list[CoverLetterTemplate]:
+        return self._repo.list_all(limit=limit, offset=offset)
+
+    def count(self) -> int:
+        return self._repo.count()
 
     def get(self, template_id: uuid.UUID) -> CoverLetterTemplate | None:
         return self._repo.get(template_id)

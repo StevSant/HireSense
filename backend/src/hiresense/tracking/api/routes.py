@@ -2,12 +2,12 @@ from __future__ import annotations
 
 import uuid as uuid_mod
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Response
 
 from hiresense.identity.api.dependencies import require_auth
 from hiresense.ingestion.api.dependencies import get_job_query
 from hiresense.ingestion.domain.job_query_service import JobQueryService
-from hiresense.shared.kernel import resolve_page_limit
+from hiresense.shared.kernel import Page, PageParams, get_page_params
 from hiresense.tracking.api.dependencies import get_tracking_service
 from hiresense.tracking.api.schemas import (
     CreateApplicationRequest,
@@ -19,11 +19,6 @@ from hiresense.tracking.domain.models import ApplicationStatus, TrackedApplicati
 from hiresense.tracking.domain.services import TrackingService
 
 router = APIRouter(prefix="/tracking", tags=["tracking"], dependencies=[Depends(require_auth)])
-
-# Fallbacks when the router is mounted without app.state.settings (bare-app unit
-# tests). Match the config defaults in config/groups/core.py.
-_DEFAULT_PAGE_SIZE = 100
-_MAX_PAGE_SIZE = 500
 
 
 def _enrich(
@@ -72,25 +67,19 @@ def create_application(
     return _enrich(app, job_query)
 
 
-@router.get("", response_model=list[TrackedApplicationResponse])
+@router.get("", response_model=Page[TrackedApplicationResponse])
 def list_applications(
-    request: Request,
-    response: Response,
     status: ApplicationStatus | None = None,
-    limit: int | None = Query(None, ge=1),
-    offset: int = Query(0, ge=0),
+    page: PageParams = Depends(get_page_params),
     service: TrackingService = Depends(get_tracking_service),
     job_query: JobQueryService = Depends(get_job_query),
-) -> list[TrackedApplicationResponse]:
-    settings = getattr(request.app.state, "settings", None)
-    page = resolve_page_limit(
-        limit,
-        default=settings.default_page_size if settings is not None else _DEFAULT_PAGE_SIZE,
-        maximum=settings.max_page_size if settings is not None else _MAX_PAGE_SIZE,
+) -> Page[TrackedApplicationResponse]:
+    apps = service.list(status=status, limit=page.limit, offset=page.offset)
+    return Page[TrackedApplicationResponse].of(
+        [_enrich(a, job_query) for a in apps],
+        total=service.count(status=status),
+        params=page,
     )
-    apps = service.list(status=status, limit=page, offset=offset)
-    response.headers["X-Total-Count"] = str(service.count(status=status))
-    return [_enrich(a, job_query) for a in apps]
 
 
 @router.get("/{id}", response_model=TrackedApplicationResponse)

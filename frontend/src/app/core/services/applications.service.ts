@@ -1,10 +1,10 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpParams } from '@angular/common/http';
-import { Observable, map } from 'rxjs';
+import { Observable } from 'rxjs';
 import { ApiClient, API_ROUTES } from '@core/api';
+import { Page } from '@core/contracts/page.model';
 import { PagedResult } from '@core/contracts/paged-result.model';
 import { fetchAllPages } from '../utils/fetch-all-pages';
-import { toPagedResult } from '../utils/to-paged-result';
 import { ApplicationAggregate } from '@core/contracts/application-aggregate.model';
 import { ApplicationListItem } from '@core/contracts/application-list-item.model';
 import { ApplicationMatch } from '@core/contracts/application-match.model';
@@ -13,18 +13,18 @@ import { ApplicationInterviewPrep } from '@core/contracts/application-interview-
 import { CoverLetter } from '@core/contracts/cover-letter.model';
 import { CoverLetterLibraryItem } from '@core/contracts/cover-letter-library-item.model';
 import { ApplicationPacket } from '@core/contracts/application-packet.model';
+import { PostingDraft } from '@core/contracts/posting-draft.model';
+import { KeywordReport } from '@core/contracts/keyword-report.model';
 
 @Injectable({ providedIn: 'root' })
 export class ApplicationsService {
   private api = inject(ApiClient);
 
   /** One page of applications, with the server's unfiltered total. */
-  listPage(limit: number, offset: number): Observable<PagedResult<ApplicationListItem>> {
-    return this.api
-      .getResponse<ApplicationListItem[]>(API_ROUTES.applications.root(), {
-        params: new HttpParams().set('limit', limit).set('offset', offset),
-      })
-      .pipe(map(toPagedResult));
+  listPage(limit: number, offset: number): Observable<Page<ApplicationListItem>> {
+    return this.api.get<Page<ApplicationListItem>>(API_ROUTES.applications.root(), {
+      params: new HttpParams().set('limit', limit).set('offset', offset),
+    });
   }
 
   /**
@@ -40,15 +40,10 @@ export class ApplicationsService {
   }
 
   /** One page of the cross-application cover letter library. */
-  listCoverLettersPage(
-    limit: number,
-    offset: number,
-  ): Observable<PagedResult<CoverLetterLibraryItem>> {
-    return this.api
-      .getResponse<CoverLetterLibraryItem[]>(API_ROUTES.applications.coverLetters(), {
-        params: new HttpParams().set('limit', limit).set('offset', offset),
-      })
-      .pipe(map(toPagedResult));
+  listCoverLettersPage(limit: number, offset: number): Observable<Page<CoverLetterLibraryItem>> {
+    return this.api.get<Page<CoverLetterLibraryItem>>(API_ROUTES.applications.coverLetters(), {
+      params: new HttpParams().set('limit', limit).set('offset', offset),
+    });
   }
 
   /** The whole cover letter library — the card sorts and searches it locally. */
@@ -111,6 +106,17 @@ export class ApplicationsService {
     posted_date?: string;
   }): Observable<ApplicationAggregate> {
     return this.api.post<ApplicationAggregate>(API_ROUTES.applications.root(), payload);
+  }
+
+  /** Read a posting's page and return its fields for review. Saves nothing. */
+  importFromUrl(url: string): Observable<PostingDraft> {
+    return this.api.post<PostingDraft>(API_ROUTES.applications.importUrl(), { url });
+  }
+
+  keywordReport(id: string, language: 'en' | 'es'): Observable<KeywordReport> {
+    return this.api.get<KeywordReport>(API_ROUTES.applications.keywordReport({ id }), {
+      params: new HttpParams().set('language', language),
+    });
   }
 
   remove(id: string): Observable<void> {

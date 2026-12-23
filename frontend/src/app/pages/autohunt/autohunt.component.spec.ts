@@ -4,6 +4,7 @@ import { of, throwError } from 'rxjs';
 import { AutohuntComponent } from './autohunt.component';
 import { AutohuntService } from '../../core/services/autohunt.service';
 import { Digest } from '@core/contracts/digest.model';
+import { Page } from '@core/contracts/page.model';
 
 function makeDigest(over: Partial<Digest> = {}): Digest {
   return {
@@ -25,11 +26,15 @@ function makeDigest(over: Partial<Digest> = {}): Digest {
   };
 }
 
+function digestPage(items: Digest[]): Page<Digest> {
+  return { items, total: items.length, limit: 20, offset: 0, total_pages: 1 };
+}
+
 describe('AutohuntComponent', () => {
   function mount(opts: { autohunt?: Partial<Record<string, unknown>> } = {}) {
     const autohunt = {
       latest: vi.fn(() => of(makeDigest())),
-      listRecent: vi.fn(() => of([makeDigest()])),
+      listRecent: vi.fn(() => of(digestPage([makeDigest()]))),
       run: vi.fn(() => of(makeDigest())),
       ...opts.autohunt,
     };
@@ -68,7 +73,7 @@ describe('AutohuntComponent', () => {
 
   it('run() success sets the latest digest and refreshes history', () => {
     const run = vi.fn(() => of(makeDigest({ id: 'dig-new', job_count: 5 })));
-    const listRecent = vi.fn(() => of([makeDigest({ id: 'dig-new' })]));
+    const listRecent = vi.fn(() => of(digestPage([makeDigest({ id: 'dig-new' })])));
     const { cmp, autohunt } = mount({ autohunt: { run, listRecent } });
 
     const historyCallsBefore = autohunt.listRecent.mock.calls.length;

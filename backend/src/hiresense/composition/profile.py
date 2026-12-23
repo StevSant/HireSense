@@ -4,8 +4,6 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-from hiresense.shared.adapters.latex import LatexCompiler
-from hiresense.shared.adapters.llm import NullLLM
 from hiresense.composition.shared_infra import SharedInfra
 from hiresense.profile.api.provider import ProfileProvider
 from hiresense.profile.domain import (
@@ -16,6 +14,8 @@ from hiresense.profile.domain import (
     SkillExtractor,
 )
 from hiresense.profile.infrastructure import ProfileRepository
+from hiresense.shared.adapters.latex import LatexCompiler
+from hiresense.shared.adapters.llm import NullLLM
 
 
 @dataclass(frozen=True)

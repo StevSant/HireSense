@@ -5,7 +5,6 @@ import uuid
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from hiresense.shared.ports import LatexCompileError
 from hiresense.profile.domain.apply_prefill import build_prefill
 from hiresense.profile.domain.apply_profile import ApplyProfile
 from hiresense.profile.domain.contact_info import ContactInfo
@@ -14,6 +13,7 @@ from hiresense.profile.domain.models import CandidateProfile, CVSection
 from hiresense.profile.domain.profile_language_view import ProfileLanguageView
 from hiresense.profile.domain.skill_extractor import SkillExtractor
 from hiresense.profile.domain.translation_outcome import TranslationOutcome
+from hiresense.shared.ports import LatexCompileError
 
 SUMMARY_MAX_CHARS = 2000
 
@@ -219,6 +219,10 @@ class ProfileService:
 
     async def get_current_profile(self, language: str | None = None) -> CandidateProfile | None:
         return self._repository.get_latest(language=language)
+
+    def has_profile(self) -> bool:
+        """Whether any CV has been uploaded, in any language."""
+        return self._repository.get_latest() is not None
 
     def get_for_language(self, language: str) -> ProfileLanguageView | None:
         """Sync uniform view of the latest profile for a given language.

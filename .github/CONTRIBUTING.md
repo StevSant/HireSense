@@ -57,8 +57,7 @@ npm start        # dev server (proxies /api → backend via proxy.conf.json)
 ### Everything at once (Docker)
 
 ```bash
-docker compose up --build                # db, app, frontend, Grafana
-docker compose exec app uv run python -m alembic upgrade head   # create the schema
+docker compose up --build                # db, app (migrates on start), frontend, Grafana
 ```
 
 Compose deliberately sets `APP_MODE=production` — it is a real deployment, so it refuses to

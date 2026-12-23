@@ -68,6 +68,14 @@
   font-weight: 600;
 }
 
+.attempt__badge {
+  white-space: nowrap;
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.85em;
+  background: rgba(200, 120, 20, 0.18);
+}
+
 .attempt__reason {
   flex: 1;
   opacity: 0.8;

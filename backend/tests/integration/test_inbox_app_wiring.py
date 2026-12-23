@@ -4,8 +4,8 @@ from sqlalchemy import create_engine
 from sqlalchemy.pool import StaticPool
 
 from hiresense.identity.api.dependencies import require_auth
-from hiresense.shared.infrastructure.database import Base
 from hiresense.inbox.infrastructure import DetectedSignalOrm  # noqa: F401
+from hiresense.shared.infrastructure.database import Base
 
 
 @pytest.mark.asyncio

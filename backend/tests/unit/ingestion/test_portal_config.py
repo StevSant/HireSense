@@ -1,5 +1,7 @@
-import pytest
 from pathlib import Path
+
+import pytest
+
 from hiresense.ingestion.domain.portal_config import (
     PortalEntry,
     PortalsConfig,

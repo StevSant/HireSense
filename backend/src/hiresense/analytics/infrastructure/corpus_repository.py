@@ -6,8 +6,8 @@ from typing import Any
 
 from sqlalchemy import func, select
 
-from hiresense.shared.infrastructure import SqlRepository
 from hiresense.ingestion.infrastructure.models import IngestedJob
+from hiresense.shared.infrastructure import SqlRepository
 
 
 @dataclasses.dataclass(frozen=True)

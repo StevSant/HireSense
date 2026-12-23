@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from hiresense.ingestion.domain.models import NormalizedJob
 from hiresense.ingestion.domain import content_hash
+from hiresense.ingestion.domain.models import NormalizedJob
 
 
 def _job(**over) -> NormalizedJob:

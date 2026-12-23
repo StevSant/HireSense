@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 from typing import Protocol
 
-from hiresense.outreach.domain import OutreachEvent
+from hiresense.outreach.domain import OutreachEvent, OutreachEventKind
 
 
 class OutreachRepositoryPort(Protocol):
@@ -17,4 +17,6 @@ class OutreachRepositoryPort(Protocol):
 
     def latest_for(self, application_id: uuid.UUID) -> OutreachEvent | None: ...
 
-    def latest_per_application(self) -> list[OutreachEvent]: ...
+    def latest_per_application(
+        self, kind: OutreachEventKind | None = None
+    ) -> list[OutreachEvent]: ...

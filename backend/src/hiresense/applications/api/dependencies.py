@@ -7,6 +7,8 @@ from hiresense.applications.domain.application_packet import ApplicationPacketSe
 from hiresense.applications.domain.application_service import ApplicationService
 from hiresense.applications.domain.apply_service import ApplyService
 from hiresense.applications.domain.artifact_service import ArtifactService
+from hiresense.applications.domain.keyword_report_service import KeywordReportService
+from hiresense.applications.domain.link_import_service import LinkImportService
 
 
 def _get_provider(request: Request) -> ApplicationsProvider:
@@ -38,3 +40,15 @@ def get_packet_service(
     provider: ApplicationsProvider = Depends(_get_provider),
 ) -> ApplicationPacketService:
     return provider.get_packet_service()
+
+
+def get_link_import_service(
+    provider: ApplicationsProvider = Depends(_get_provider),
+) -> LinkImportService:
+    return provider.get_link_import_service()
+
+
+def get_keyword_report_service(
+    provider: ApplicationsProvider = Depends(_get_provider),
+) -> KeywordReportService:
+    return provider.get_keyword_report_service()

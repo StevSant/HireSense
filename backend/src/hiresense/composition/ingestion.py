@@ -100,6 +100,7 @@ class IngestionBuild:
     orchestrator: IngestionOrchestrator
     job_query: JobQueryService
     boards_jobs_repo: Any
+    portals_jobs_repo: Any
     pre_ranker: Any
     revalidation_service: Any
 
@@ -507,6 +508,7 @@ def build_ingestion(
         orchestrator=ingestion_orchestrator,
         job_query=job_query,
         boards_jobs_repo=boards_jobs_repo,
+        portals_jobs_repo=portals_jobs_repo,
         pre_ranker=pre_ranker,
         revalidation_service=revalidation_service,
     )

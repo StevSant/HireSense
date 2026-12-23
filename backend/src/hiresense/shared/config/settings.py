@@ -4,6 +4,7 @@ from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from hiresense.shared.config.groups import (
+    AgendaSettings,
     AnalyticsSettings,
     ApplicationsSettings,
     CoreSettings,
@@ -49,6 +50,7 @@ class Settings(
     ResearchSettings,
     OpportunitiesSettings,
     SubmissionSettings,
+    AgendaSettings,
 ):
     """Composed application settings — flat attribute access over all groups."""
 

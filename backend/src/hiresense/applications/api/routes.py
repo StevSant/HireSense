@@ -9,6 +9,8 @@ from hiresense.applications.api.dependencies import (
     get_application_service,
     get_apply_service,
     get_artifact_service,
+    get_keyword_report_service,
+    get_link_import_service,
     get_packet_service,
 )
 from hiresense.applications.api.schemas import (
@@ -18,6 +20,7 @@ from hiresense.applications.api.schemas import (
     GenerateCoverLetterRequest,
     GenerateMatchRequest,
     GenerateOptimizationRequest,
+    ImportUrlRequest,
     UpdateJobSnapshotRequest,
 )
 from hiresense.applications.domain.aggregate import (
@@ -36,7 +39,11 @@ from hiresense.applications.domain.application_service import ApplicationService
 from hiresense.applications.domain.apply_service import ApplyService
 from hiresense.applications.domain.artifact_service import ArtifactService
 from hiresense.applications.domain.autofill_plan_view import AutofillPlanView
+from hiresense.applications.domain.keyword_report import KeywordReport
+from hiresense.applications.domain.keyword_report_service import KeywordReportService
+from hiresense.applications.domain.link_import_service import LinkImportService
 from hiresense.applications.domain.pdf_quality import PdfInspection, inspect_pdf
+from hiresense.applications.domain.posting_draft import PostingDraft
 from hiresense.identity.api.dependencies import enforce_expensive_rate_limit, require_auth
 from hiresense.ingestion.api.dependencies import get_job_query
 from hiresense.ingestion.domain.job_query_service import JobQueryService
@@ -66,6 +73,19 @@ def list_all_cover_letters(
         total=service.count_all_cover_letters(),
         params=page,
     )
+
+
+@router.post(
+    "/import-url",
+    response_model=PostingDraft,
+    dependencies=[Depends(enforce_expensive_rate_limit)],
+)
+async def import_from_url(
+    request: ImportUrlRequest,
+    service: LinkImportService = Depends(get_link_import_service),
+) -> PostingDraft:
+    """Read a public posting into a draft for review. Creates nothing."""
+    return await service.draft_from_url(request.url)
 
 
 @router.post("", response_model=ApplicationAggregate, status_code=201)
@@ -389,6 +409,16 @@ async def autofill_plan(
         return await service.autofill_plan(application_id)
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@router.get("/{application_id}/keyword-report", response_model=KeywordReport)
+def keyword_report(
+    application_id: uuid_mod.UUID,
+    language: str = "en",
+    service: KeywordReportService = Depends(get_keyword_report_service),
+) -> KeywordReport:
+    """Which of the posting's keywords the CV contains. No LLM involved."""
+    return service.build(application_id, language=language)
 
 
 @router.get("/{application_id}/cv.pdf")

@@ -1,6 +1,6 @@
 import { PROFILE_ROUTES } from './profile-routes.const';
 
-export type HubId = 'discover' | 'pipeline' | 'insights' | 'profile' | 'admin';
+export type HubId = 'today' | 'discover' | 'pipeline' | 'insights' | 'profile' | 'admin';
 
 export interface HubTab {
   readonly label: string;
@@ -14,6 +14,11 @@ export interface Hub {
 }
 
 export const HUBS: readonly Hub[] = [
+  {
+    id: 'today',
+    label: 'Today',
+    tabs: [{ label: 'Today', path: '/dashboard/today' }],
+  },
   {
     id: 'discover',
     label: 'Discover',

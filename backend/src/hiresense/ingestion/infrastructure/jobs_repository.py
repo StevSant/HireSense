@@ -341,6 +341,11 @@ class JobsRepository(SqlRepository):
                 row.last_checked_at = now
             session.commit()
 
+    def has_any(self) -> bool:
+        stmt = select(IngestedJob.id).where(IngestedJob.bucket == self._bucket).limit(1)
+        with self._session_factory() as session:
+            return session.scalar(stmt) is not None
+
     def list_all(self) -> list[NormalizedJob]:
         stmt = select(IngestedJob).where(IngestedJob.bucket == self._bucket)
         return self._select_all(stmt, _to_domain)

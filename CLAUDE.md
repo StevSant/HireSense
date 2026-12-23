@@ -152,7 +152,7 @@ The main checkout may be shared with another active session (and lives under One
 
 ### Backend — hexagonal, bounded contexts
 
-`src/hiresense/<module>/` per bounded context (`ingestion`, `matching`, `applications`, `tracking`, `profile`, `admin`, `analytics`, `outreach`, `autohunt`, `preference`, `interview`, `research`, `optimization`, `identity`, …), each layered `api → domain ← infrastructure`:
+`src/hiresense/<module>/` per bounded context (`ingestion`, `matching`, `applications`, `tracking`, `agenda`, `profile`, `admin`, `analytics`, `outreach`, `autohunt`, `preference`, `interview`, `research`, `optimization`, `identity`, …), each layered `api → domain ← infrastructure`:
 
 - `domain/` is pure Pydantic + business logic. It imports **nothing** from `infrastructure/` and **no** framework packages (`sqlalchemy`, `langchain*`, `httpx`). It depends only on ports (`Protocol`s).
 - `infrastructure/` holds SQLAlchemy `*Orm` classes and repositories that map ORM ↔ domain models. Stateless modules have no `ports/`/`infrastructure/` at all — don't add empty placeholders.

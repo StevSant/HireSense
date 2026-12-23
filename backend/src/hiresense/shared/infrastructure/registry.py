@@ -6,6 +6,7 @@ from hiresense.admin.infrastructure import (  # noqa: F401
     LLMSettings,
     LLMUsageLog,
 )
+from hiresense.agenda.infrastructure import AgendaSnoozeOrm, InterviewRoundOrm  # noqa: F401
 from hiresense.applications.infrastructure import (  # noqa: F401
     ApplicationCoverLetterOrm,
     ApplicationCvOptimizationOrm,

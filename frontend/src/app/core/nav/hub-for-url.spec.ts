@@ -2,6 +2,7 @@ import { hubForUrl } from './hub-for-url';
 
 describe('hubForUrl', () => {
   it('maps a hub tab path to its hub id', () => {
+    expect(hubForUrl('/dashboard/today')).toBe('today');
     expect(hubForUrl('/dashboard/matching')).toBe('discover');
     expect(hubForUrl('/dashboard/applications')).toBe('pipeline');
     expect(hubForUrl('/dashboard/analytics/pay')).toBe('insights');

@@ -67,8 +67,8 @@
     <div class="empty-state">
       <p>No applications yet.</p>
       <p class="muted">
-        Track a job from <a routerLink="/dashboard/ingestion">Ingestion</a> or paste a job
-        description to start.
+        Track a job from <a routerLink="/dashboard/ingestion">Ingestion</a>, or add one by pasting
+        its link.
       </p>
     </div>
   } @else {
@@ -384,6 +384,7 @@
 
   @if (showCreateDialog()) {
     <app-application-create-dialog
+      [initialUrl]="createFromUrl()"
       (closed)="showCreateDialog.set(false)"
       (created)="onCreated($event)"
     />

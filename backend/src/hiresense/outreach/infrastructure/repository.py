@@ -60,7 +60,7 @@ class OutreachRepository(SqlRepository):
         )
         return self._select_one(stmt, _to_domain)
 
-    def latest_per_application(self) -> list[OutreachEvent]:
+    def latest_per_application(self, kind: OutreachEventKind | None = None) -> list[OutreachEvent]:
         # Latest event per application, computed in SQL (window function) so
         # the full append-only event history never has to be loaded into
         # memory. Works on both Postgres and the SQLite used in tests.
@@ -72,7 +72,10 @@ class OutreachRepository(SqlRepository):
             )
             .label("rank")
         )
-        ranked = select(OutreachEventOrm, rank).subquery()
+        events = select(OutreachEventOrm, rank)
+        if kind is not None:
+            events = events.where(OutreachEventOrm.kind == kind.value)
+        ranked = events.subquery()
         latest = aliased(OutreachEventOrm, ranked)
         stmt = select(latest).where(ranked.c.rank == 1)
         return self._select_all(stmt, _to_domain)

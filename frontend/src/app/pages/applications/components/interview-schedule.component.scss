@@ -1,0 +1,87 @@
+@use '../../../../styles/index' as *;
+
+.schedule {
+  margin-bottom: 2rem;
+}
+
+.schedule-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 0.75rem;
+}
+
+.alert {
+  margin-bottom: 0.75rem;
+}
+
+.muted {
+  color: var(--text-muted);
+}
+
+.schedule-form {
+  @include card-base;
+  padding: 1rem;
+  margin-bottom: 1rem;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  gap: 0 1rem;
+}
+
+.form-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+.rounds {
+  @include card-base;
+  list-style: none;
+}
+
+.round {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  padding: 0.85rem 1rem;
+
+  & + & {
+    border-top: 1px solid var(--border-subtle);
+  }
+
+  &[data-outcome='cancelled'] .round-main {
+    opacity: 0.6;
+  }
+}
+
+.round-main {
+  flex: 1 1 16rem;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.detail a {
+  color: var(--accent);
+}
+
+.detail {
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+
+.round-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+
+  select {
+    width: auto;
+  }
+}

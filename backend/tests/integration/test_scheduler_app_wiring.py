@@ -50,6 +50,7 @@ async def test_scheduler_router_is_mounted_and_lists_jobs(monkeypatch):
         "revalidation_sweep",
         "autohunt_digest",
         "outreach_followups",
+        "agenda_digest",
     }.issubset(names)
 
     setup_engine.dispose()

@@ -67,7 +67,10 @@ class PostingPageFetcher:
             ) as response:
                 location = response.headers.get("location")
                 if response.status_code in _REDIRECT_STATUS and location:
-                    current = urljoin(current, location)
+                    try:
+                        current = urljoin(current, location)
+                    except ValueError as exc:
+                        raise ValidationError("That link redirects to an invalid address.") from exc
                     continue
                 if response.status_code in (404, 410):
                     raise ValidationError("That posting no longer exists.")

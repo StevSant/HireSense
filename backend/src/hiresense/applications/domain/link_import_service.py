@@ -17,7 +17,11 @@ _MIN_USEFUL_DESCRIPTION = 80
 
 def canonical_url(url: str) -> str:
     """A posting's identity: its link without fragment or tracking noise."""
-    parts = urlsplit(url.strip())
+    url = url.strip()
+    try:
+        parts = urlsplit(url)
+    except ValueError:  # stored links are free text; one bad one must not break the lookup
+        return url
     query = sorted(
         (key, value)
         for key, value in parse_qsl(parts.query, keep_blank_values=True)

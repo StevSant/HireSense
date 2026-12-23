@@ -30,7 +30,10 @@ def is_safe_probe_url(
     validated address would need a custom transport; this check closes the
     common static-target SSRF and cloud-metadata-access cases.
     """
-    parts = urlsplit(url)
+    try:
+        parts = urlsplit(url)
+    except ValueError:  # e.g. an unclosed IPv6 bracket
+        return False
     if parts.scheme not in _ALLOWED_SCHEMES:
         return False
     host = parts.hostname

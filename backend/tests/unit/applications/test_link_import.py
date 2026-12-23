@@ -52,6 +52,14 @@ async def test_login_wall_is_explained():
         await service.draft_from_url("https://x.example/1")
 
 
+@pytest.mark.asyncio
+async def test_malformed_stored_link_does_not_break_other_imports():
+    app = SimpleNamespace(id=uuid.uuid4(), url="http://[broken", title="Dev", company="Acme")
+    service, _ = _service(GOOD_PAGE, [app])
+    draft = await service.draft_from_url("https://x.example/1")
+    assert draft.existing_application_id is None
+
+
 def test_canonical_url_keeps_parameters_that_identify_the_job():
     base = "https://x.example/jobs"
     assert canonical_url(f"{base}?id=1") != canonical_url(f"{base}?id=2")
@@ -90,6 +98,13 @@ async def test_default_guard_refuses_loopback():
 
 
 @pytest.mark.asyncio
+async def test_malformed_link_is_refused_with_a_readable_message():
+    fetcher = PostingPageFetcher(http_client=None, user_agent="", max_bytes=10, timeout_seconds=5)
+    with pytest.raises(ValidationError, match="public web address"):
+        await fetcher.fetch("http://[broken")
+
+
+@pytest.mark.asyncio
 async def test_follows_relative_redirects_and_caps_body():
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.path == "/a":
@@ -107,6 +122,7 @@ async def test_follows_relative_redirects_and_caps_body():
         (httpx.Response(403), "refused"),
         (httpx.Response(200, json={}), "isn't a web page"),
         (httpx.Response(302, headers={"location": "/loop"}), "too many times"),
+        (httpx.Response(302, headers={"location": "http://[broken"}), "invalid address"),
     ],
 )
 async def test_unusable_responses_have_readable_messages(response, message):

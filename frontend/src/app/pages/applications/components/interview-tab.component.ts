@@ -2,10 +2,12 @@ import { Component, DestroyRef, computed, inject, input, output, signal } from '
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ApplicationsService } from '../../../core/services/applications.service';
 import { ApplicationAggregate } from '@core/contracts/application-aggregate.model';
+import { InterviewScheduleComponent } from './interview-schedule.component';
 
 @Component({
   selector: 'app-interview-tab',
   standalone: true,
+  imports: [InterviewScheduleComponent],
   templateUrl: './interview-tab.component.html',
   styleUrl: './interview-tab.component.scss',
 })

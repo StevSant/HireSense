@@ -16,10 +16,10 @@ from hiresense.shared.kernel.prompts.match_gating_rules import (
     render_gating_rules,
 )
 from hiresense.shared.kernel.prompts.verdict_bands import (
+    MODERATE,
     MODERATE_THRESHOLD,
     STRONG,
     STRONG_THRESHOLD,
-    MODERATE,
     WEAK,
     verdict_label,
 )

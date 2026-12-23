@@ -7,7 +7,6 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from hiresense.shared.infrastructure.database import Base
 from hiresense.profile.domain import (
     ApplyProfile,
     CandidateProfile,
@@ -17,6 +16,7 @@ from hiresense.profile.domain import (
 from hiresense.profile.domain.screening_answer import ScreeningAnswer
 from hiresense.profile.infrastructure.orm import ProfileOrm  # noqa: F401 (registers table)
 from hiresense.profile.infrastructure.repository import ProfileRepository
+from hiresense.shared.infrastructure.database import Base
 
 
 def _profile(**over) -> CandidateProfile:

@@ -25,9 +25,8 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from hiresense.identity.api.dependencies import require_auth
-from hiresense.shared.infrastructure.database import Base
-from hiresense.matching.domain.scorers.base import DimensionResult
 from hiresense.matching.domain import DimensionEvaluator
+from hiresense.matching.domain.scorers.base import DimensionResult
 from hiresense.preference.api import router as preference_router
 from hiresense.preference.api.dependencies import get_preference_service
 from hiresense.preference.domain import (
@@ -41,6 +40,7 @@ from hiresense.preference.infrastructure.orm import (  # noqa: F401  registers t
     FeedbackSignalOrm,
     PreferenceModelOrm,
 )
+from hiresense.shared.infrastructure.database import Base
 
 _BASE_COMP_WEIGHT = 10
 _BASE_CULTURE_WEIGHT = 10

@@ -1,4 +1,5 @@
 import pytest
+
 from hiresense.ingestion.adapters.remotive import RemotiveAdapter
 from hiresense.shared.kernel.value_objects import SourceType
 

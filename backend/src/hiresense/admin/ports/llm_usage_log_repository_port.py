@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import uuid
 from datetime import datetime
 from typing import TYPE_CHECKING, Protocol
 
@@ -43,6 +44,23 @@ class LLMUsageLogRepositoryPort(Protocol):
         since: datetime | None = None,
         until: datetime | None = None,
     ) -> list[UsageRecord]: ...
+
+    def list_after(
+        self,
+        *,
+        limit: int,
+        after: tuple[datetime, uuid.UUID] | None = None,
+        provider: str | None = None,
+        model: str | None = None,
+        feature_key: str | None = None,
+        since: datetime | None = None,
+    ) -> list[UsageRecord]:
+        """One keyset page, newest-first, strictly past the ``(created_at, id)`` cursor.
+
+        The CSV export walks the log with this in bounded batches rather than
+        materialising the whole result set.
+        """
+        ...
 
     def count_recent(
         self,

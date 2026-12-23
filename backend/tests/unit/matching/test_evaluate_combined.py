@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import pytest
 
-from hiresense.matching.domain.scorers.base import DimensionResult
 from hiresense.matching.domain import DimensionEvaluator
+from hiresense.matching.domain.scorers.base import DimensionResult
 
 _JOB = {"title": "SWE", "company": "Acme", "description": ""}
 

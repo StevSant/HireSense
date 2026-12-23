@@ -3,9 +3,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from hiresense.shared.adapters import SmtpEmailSender
 from hiresense.notifications.api.provider import NotificationProvider
 from hiresense.notifications.domain import NotificationService
+from hiresense.shared.adapters import SmtpEmailSender
 
 
 @dataclass(frozen=True)

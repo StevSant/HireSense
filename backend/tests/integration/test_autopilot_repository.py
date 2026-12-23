@@ -77,3 +77,17 @@ def test_finalize_updates_reserved_row_in_place():
     items = repo.list(limit=10)
     assert len(items) == 1  # updated in place, not a new row
     assert items[0].status is DraftStatus.DRAFTED
+
+
+def test_list_pages_with_offset_and_counts_all_rows():
+    repo = DraftRepositoryImpl(session_factory=_factory())
+    for job in ("j1", "j2", "j3"):
+        repo.claim(_pending(job))
+
+    first = repo.list(limit=2)
+    rest = repo.list(limit=2, offset=2)
+
+    assert len(first) == 2
+    assert len(rest) == 1
+    assert {d.id for d in first}.isdisjoint({d.id for d in rest})
+    assert repo.count() == 3

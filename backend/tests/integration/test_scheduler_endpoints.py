@@ -6,7 +6,6 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from hiresense.identity.api.dependencies import require_admin, require_auth
-from hiresense.shared.infrastructure.database import Base
 from hiresense.scheduler.api import router as scheduler_router
 from hiresense.scheduler.api.dependencies import get_scheduler_provider
 from hiresense.scheduler.api.provider import SchedulerProvider
@@ -17,6 +16,7 @@ from hiresense.scheduler.infrastructure import (
     JobToggleOrm,  # noqa: F401
     JobToggleRepositoryImpl,
 )
+from hiresense.shared.infrastructure.database import Base
 
 
 def _factory():

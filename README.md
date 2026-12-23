@@ -72,6 +72,15 @@ with skill overlap and tiered LLM scoring — then helps you act on the results,
 
 ## ✨ Features
 
+- **Today** — the page you land on: interviews coming up, follow-ups that are due, offers to
+  answer, saved jobs to apply to, and progress against a weekly goal. An optional morning
+  email carries the same list.
+- **Add any job by its link** — paste a posting's URL (or use the one-click bookmarklet) and
+  the form fills itself in.
+- **Interview rounds** — dates, interviewers, notes and outcomes per application, with
+  calendar (`.ics`) export.
+- **Keyword coverage** — see which of a posting's skills your CV leaves out, separating the
+  ones you have from the ones you don't. No LLM call needed.
 - **Multi-source ingestion** — job boards (Remotive, Jobicy, Himalayas,
   WeWorkRemotely, GetOnBoard, LinkedIn, HN "Who is hiring?", Arbeitnow, The Muse,
   Dice, ZipRecruiter, CrunchBoard, Y Combinator Jobs; plus optional Adzuna and import fallbacks
@@ -151,10 +160,12 @@ Set, at minimum:
 ### 3. Run it
 
 ```bash
-docker compose up --build -d                                     # wait for `app` to report healthy
-docker compose exec app uv run python -m alembic upgrade head    # create the schema — NOT automatic
-docker compose logs -f app                                       # optional: follow the API logs
+docker compose up --build -d     # wait for `app` to report healthy
+docker compose logs -f app       # optional: follow the API logs
 ```
+
+The `app` container applies database migrations every time it starts, so there is no separate
+schema step, on first run or after an upgrade.
 
 That brings up `db` (Postgres + pgvector), `app` (FastAPI, <http://localhost:8000>),
 `frontend` (Angular, <http://localhost:4200>) and Grafana (<http://localhost:3000>).

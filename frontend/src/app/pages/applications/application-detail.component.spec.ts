@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router } from '@angular/router';
-import { Subject, of, throwError } from 'rxjs';
+import { EMPTY, Subject, of, throwError } from 'rxjs';
 import { signal } from '@angular/core';
 import { ApplicationDetailComponent } from './application-detail.component';
 import { ApplicationsService } from '../../core/services/applications.service';
@@ -96,7 +96,12 @@ describe('ApplicationDetailComponent', () => {
         { provide: Router, useValue: { navigate } },
         {
           provide: ApplicationsService,
-          useValue: { get, remove, fetchCvPdf: () => of(new Blob(['pdf'])) },
+          useValue: {
+            get,
+            remove,
+            fetchCvPdf: () => of(new Blob(['pdf'])),
+            keywordReport: () => EMPTY,
+          },
         },
         { provide: CvOptimizationRunnerService, useValue: optRunner },
         { provide: CoverLetterRunnerService, useValue: clRunner },

@@ -9,7 +9,6 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from hiresense.identity.api.dependencies import enforce_expensive_rate_limit, require_auth
-from hiresense.ingestion.api.job_feed_service import DeepAnalysisUnavailableError, JobFeedService
 from hiresense.ingestion.api.dependencies import (
     get_backfill_service,
     get_ingestion_orchestrator,
@@ -19,6 +18,7 @@ from hiresense.ingestion.api.dependencies import (
     get_portals_config,
     get_revalidation_service,
 )
+from hiresense.ingestion.api.job_feed_service import DeepAnalysisUnavailableError, JobFeedService
 from hiresense.ingestion.domain.embedding_backfill_service import EmbeddingBackfillService
 from hiresense.ingestion.domain.ingestion_run_summary import IngestionRunSummary
 from hiresense.ingestion.domain.job_filter import (

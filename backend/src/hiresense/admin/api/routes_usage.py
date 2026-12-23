@@ -113,16 +113,18 @@ def export_csv(
     provider: str | None = None,
     model: str | None = None,
     feature_key: str | None = None,
-    days: int | None = Query(90, ge=1, le=365),
+    days: int | None = Query(None, ge=1, le=365),
 ) -> StreamingResponse:
-    csv_text = aggregator.export_csv(
+    # Omitted `days` falls back to ADMIN_USAGE_EXPORT_DEFAULT_DAYS; rows are
+    # read in keyset batches, so the full log is never held in memory.
+    chunks = aggregator.export_csv(
         provider=provider,
         model=model,
         feature_key=feature_key,
         days=days,
     )
     return StreamingResponse(
-        iter([csv_text]),
+        chunks,
         media_type="text/csv",
         headers={"Content-Disposition": "attachment; filename=llm_usage.csv"},
     )

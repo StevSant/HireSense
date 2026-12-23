@@ -33,8 +33,8 @@ from hiresense.ingestion.domain.normalizers.thoughtworks_normalizer import Thoug
 from hiresense.ingestion.domain.normalizers.weworkremotely_normalizer import (
     WeWorkRemotelyNormalizer,
 )
-from hiresense.ingestion.domain.normalizers.workday_normalizer import WorkdayNormalizer
 from hiresense.ingestion.domain.normalizers.workable_normalizer import WorkableNormalizer
+from hiresense.ingestion.domain.normalizers.workday_normalizer import WorkdayNormalizer
 from hiresense.ingestion.domain.normalizers.yc_jobs_normalizer import YCJobsNormalizer
 from hiresense.ingestion.domain.normalizers.ziprecruiter_normalizer import ZipRecruiterNormalizer
 

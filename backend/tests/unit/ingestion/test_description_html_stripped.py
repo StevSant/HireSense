@@ -14,7 +14,6 @@ from hiresense.ingestion.domain.normalizer import (
 )
 from hiresense.ingestion.domain.normalizers.linkedin_normalizer import LinkedInNormalizer
 
-
 HTML_SAMPLE = "<p><strong>About Acme</strong></p><p>Build APIs with FastAPI.<br/>We move fast.</p>"
 
 

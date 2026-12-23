@@ -89,8 +89,62 @@ def test_hcaptcha_widget_blocks():
     assert _detect('<div class="h-captcha" data-sitekey="k"></div>') is True
 
 
-def test_turnstile_widget_blocks():
-    assert _detect('<div class="cf-turnstile" data-sitekey="k"></div>') is True
+def test_recaptcha_and_hcaptcha_still_block_next_to_a_deferred_turnstile():
+    """Deferring Turnstile must not weaken the other vendors' rules."""
+    turnstile = '<div class="cf-turnstile" data-sitekey="k"></div>'
+    assert _detect(turnstile + '<div class="g-recaptcha" data-sitekey="k"></div>') is True
+    assert _detect(turnstile + '<div class="h-captcha" data-sitekey="k"></div>') is True
+
+
+# --- Turnstile: deferred to the driver probe (#251) ------------------------
+#
+# Turnstile's invisible / non-interactive modes are a dashboard setting that no
+# attribute carries, so the serializer cannot tell a passive widget from one
+# asking for a click. Rendered against Cloudflare's test sitekeys in Chromium,
+# every mode produced the SAME light-DOM markup below (the frame lives in a
+# closed shadow root); only the rendered geometry differed. The serializer
+# therefore leaves Turnstile to `PlaywrightDriver.challenge_present()`, which
+# measures that geometry and is covered in `test_playwright_probe.py`.
+
+# The light DOM Turnstile leaves behind once rendered, in every mode.
+_RENDERED_TURNSTILE = (
+    '<div class="cf-turnstile" data-sitekey="0x4AAAAAAA"><div><div></div>'
+    '<input type="hidden" name="cf-turnstile-response" id="cf-chl-widget-abc_response" '
+    'value="XXXX.DUMMY.TOKEN.XXXX"></div></div>'
+)
+
+
+def test_rendered_turnstile_container_is_left_to_the_probe():
+    assert _detect(_RENDERED_TURNSTILE) is False
+
+
+def test_interaction_only_turnstile_is_left_to_the_probe():
+    body = '<div class="cf-turnstile" data-sitekey="k" data-appearance="interaction-only"></div>'
+    assert _detect(body) is False
+
+
+def test_unrendered_turnstile_container_is_left_to_the_probe():
+    """The probe waits for it to render, then measures it."""
+    assert _detect('<div class="cf-turnstile" data-sitekey="k"></div>') is False
+
+
+def test_turnstile_frame_url_is_left_to_the_probe():
+    """Every Turnstile frame carries `/cdn-cgi/challenge-platform/`, which the
+    generic `/challenge` rule matches whatever the mode. The URL cannot decide."""
+    body = (
+        '<iframe src="https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/'
+        'turnstile/f/av0/rch/abc/0x4AAAAAAA/auto/fbE/new/normal?lang=auto"></iframe>'
+    )
+    assert _detect(body) is False
+
+
+def test_turnstile_response_field_does_not_affect_field_extraction():
+    obs = serialize_dom(
+        f'<html><body><form><input id="email" name="email" />{_RENDERED_TURNSTILE}'
+        "</form></body></html>",
+        url="https://x.test",
+    )
+    assert [f["selector"] for f in obs["fields"]] == ["#email"]
 
 
 def test_interactive_challenge_iframe_blocks():

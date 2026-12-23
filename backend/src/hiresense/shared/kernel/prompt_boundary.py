@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+
 from hiresense.shared.kernel.prompt_boundary_label import UntrustedContentLabel
 
 

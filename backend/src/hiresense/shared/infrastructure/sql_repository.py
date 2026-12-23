@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any, Callable, TypeVar
 
-from sqlalchemy import Select
+from sqlalchemy import Select, func, select
 
 RowT = TypeVar("RowT")
 DomainT = TypeVar("DomainT")
@@ -43,6 +43,26 @@ class SqlRepository:
     def _select_all(self, stmt: Select[Any], map_row: Callable[[Any], DomainT]) -> list[DomainT]:
         with self._session_factory() as session:
             return [map_row(r) for r in session.scalars(stmt).all()]
+
+    def _count(self, stmt: Select[Any]) -> int:
+        """Count the rows ``stmt`` would return, ignoring its ORDER BY/LIMIT.
+
+        Pass the same filtered statement a list method pages over, so the total
+        a paginated endpoint reports always matches the rows it can serve.
+
+        Assumes ``stmt`` yields one row per listed item, which holds for the
+        single-entity selects every caller passes (``select(SomeOrm)`` plus
+        filters). A join to a one-to-many table yields one row per match, so
+        the total counts matches, not distinct parents; add ``.distinct()``
+        to the list statement too if it should count parents. Joins whose
+        tables share column names (``id``, ``created_at``) are safe: the
+        subquery de-duplicates them as ``id``/``id_1``.
+        """
+        counted = select(func.count()).select_from(
+            stmt.order_by(None).limit(None).offset(None).subquery()
+        )
+        with self._session_factory() as session:
+            return int(session.scalar(counted) or 0)
 
     def _update_by_pk(
         self,

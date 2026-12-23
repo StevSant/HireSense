@@ -1,6 +1,5 @@
 from hiresense.profile.domain.latex_parser import LaTeXParser
 
-
 SAMPLE_TEX = r"""
 \documentclass[11pt, a4paper]{article}
 \usepackage{hyperref}

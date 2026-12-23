@@ -1,6 +1,6 @@
 import pytest
-from httpx import ASGITransport, AsyncClient
 from fastapi import FastAPI
+from httpx import ASGITransport, AsyncClient
 
 from hiresense.identity.api.dependencies import require_auth
 from hiresense.matching.api.routes import get_match_analyzer, router

@@ -80,6 +80,7 @@ form for consistency.
 | Module | Responsibility | Owns tables? |
 |---|---|:--:|
 | `admin` | Runtime LLM configuration, per-feature overrides, usage/audit logging | yes |
+| `agenda` | What to do today, computed from the pipeline on every read; interview rounds and snoozes | yes |
 | `analytics` | Market pay bands, best-fit companies/roles, pipeline conversion | no — read-only adapter over `ingestion` |
 | `applications` | Per-application artifacts: match snapshot, tailored CV, cover letter, interview prep | yes |
 | `autohunt` | One scheduled hunt run: new-since jobs → taste-rank → floor → top-N → a persisted `Digest` | yes |
@@ -245,7 +246,7 @@ Module-level ports:
 | `SubmissionRepository` | `SubmissionRepositoryImpl` | `submission/infrastructure/` |
 | `SubmissionEnqueuer` | `PacketApprovingEnqueuer` | `autopilot/infrastructure/` |
 | `BrowserDriver` | `PlaywrightDriver` (CDP to the user's own Chrome) | `runner/` |
-| `*RepositoryPort` | SQLAlchemy repository per module | `admin`, `applications`, `autohunt`, `claims`, `cover_letter_templates`, `interview`, `network`, `opportunities`, `outreach`, `portfolio`, `preference`, `profile`, `research`, `tracking` |
+| `*RepositoryPort` | SQLAlchemy repository per module | `admin`, `agenda`, `applications`, `autohunt`, `claims`, `cover_letter_templates`, `interview`, `network`, `opportunities`, `outreach`, `portfolio`, `preference`, `profile`, `research`, `tracking` |
 
 Two contexts ship their own outbound adapters beside their repositories:
 `opportunities/adapters/` (`confs.tech` feed, curated import) and `portfolio/adapters/`

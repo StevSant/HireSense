@@ -6,6 +6,7 @@ from hiresense.applications.infrastructure.orm import (
     ApplicationMatchOrm,
     ApplicationPacketOrm,
 )
+from hiresense.applications.infrastructure.posting_page_fetcher import PostingPageFetcher
 from hiresense.applications.infrastructure.repository import ApplicationRepository
 
 __all__ = [
@@ -16,4 +17,5 @@ __all__ = [
     "ApplicationMatchOrm",
     "ApplicationPacketOrm",
     "ApplicationRepository",
+    "PostingPageFetcher",
 ]

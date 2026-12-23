@@ -2,7 +2,6 @@ import pytest
 
 from hiresense.profile.domain.skill_extractor import SkillExtractor
 
-
 SKILLS_SECTION_CONTENT = r"""
 \begin{tabular}{p{0.25\textwidth} p{0.7\textwidth}}
 \textbf{Backend:} & Django, Flask, FastAPI, NestJS, Kafka, RabbitMQ, LangChain \\

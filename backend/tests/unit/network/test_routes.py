@@ -28,13 +28,17 @@ class _FakeRepo:
         self._imported_at = datetime.now(timezone.utc)
         return len(contacts)
 
-    def list_all(self, company: str | None = None) -> list[Contact]:
+    def list_all(self, company: str | None = None, *, limit=None, offset=0) -> list[Contact]:
+        rows = list(self._contacts)
         if company is not None:
             from hiresense.network.domain import normalize_company
 
             key = normalize_company(company)
-            return [c for c in self._contacts if c.company_normalized == key]
-        return list(self._contacts)
+            rows = [c for c in rows if c.company_normalized == key]
+        return rows[offset : None if limit is None else offset + limit]
+
+    def count(self, company: str | None = None) -> int:
+        return len(self.list_all(company))
 
     def find_by_company(self, company_normalized: str) -> list[Contact]:
         return [c for c in self._contacts if c.company_normalized == company_normalized]
@@ -196,7 +200,8 @@ async def test_contacts_with_repo() -> None:
         resp = await client.get("/network/contacts")
 
     assert resp.status_code == 200
-    assert len(resp.json()["contacts"]) == 2
+    assert len(resp.json()["items"]) == 2
+    assert resp.json()["total"] == 2
 
 
 @pytest.mark.asyncio
@@ -207,7 +212,7 @@ async def test_contacts_without_repo() -> None:
         resp = await client.get("/network/contacts")
 
     assert resp.status_code == 200
-    assert resp.json() == {"contacts": []}
+    assert resp.json() == {"items": [], "total": 0, "limit": 500, "offset": 0, "total_pages": 0}
 
 
 @pytest.mark.asyncio
@@ -223,7 +228,7 @@ async def test_contacts_filtered_by_company() -> None:
         resp = await client.get("/network/contacts", params={"company": "Acme Inc."})
 
     assert resp.status_code == 200
-    result = resp.json()["contacts"]
+    result = resp.json()["items"]
     assert len(result) == 1
     assert result[0]["first_name"] == "Jordan"
 

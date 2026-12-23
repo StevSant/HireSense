@@ -18,11 +18,12 @@ import asyncio
 import sys
 from collections import Counter
 
+from hiresense.ingestion.ports.jobs_repository import QualityUpdate
+
 # Import the app factory first so the package graph initialises in the right
 # order (importing the ports submodule directly first triggers a circular import
 # via portal_scanner).
 from hiresense.main import create_app
-from hiresense.ingestion.ports.jobs_repository import QualityUpdate
 
 SLICE = 60  # jobs per classify() call → ~3 concurrent LLM chunks at a time
 

@@ -4,14 +4,15 @@ import asyncio
 import logging
 from typing import Any
 
-from hiresense.shared.kernel import EmailMessage
+from hiresense.notifications.domain.agenda_email import render_agenda_email
 from hiresense.notifications.domain.digest_email import render_digest_email
 from hiresense.notifications.domain.inbox_signals_email import render_inbox_signals_email
-from hiresense.notifications.domain.pipeline_drafts_email import render_pipeline_drafts_email
 from hiresense.notifications.domain.job_failure_email import render_job_failure_email
+from hiresense.notifications.domain.pipeline_drafts_email import render_pipeline_drafts_email
 from hiresense.notifications.domain.submission_escalation_email import (
     render_submission_escalation_email,
 )
+from hiresense.shared.kernel import EmailMessage
 from hiresense.shared.ports import EmailUnavailableError
 
 logger = logging.getLogger(__name__)
@@ -43,6 +44,13 @@ class NotificationService:
 
     async def notify_new_matches(self, digest: Any) -> bool:
         subject, body = render_digest_email(digest)
+        return await self._safe_send(subject, body)
+
+    async def notify_agenda(self, agenda: Any) -> bool:
+        """Morning summary of what needs doing. Silent when nothing does."""
+        if not agenda.items:
+            return False
+        subject, body = render_agenda_email(agenda)
         return await self._safe_send(subject, body)
 
     async def notify_job_failure(self, job_name: str, detail: str | None) -> bool:

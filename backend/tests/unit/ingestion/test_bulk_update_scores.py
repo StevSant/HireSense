@@ -55,8 +55,9 @@ class TestScoreUpdateValueType:
 
     def test_score_update_is_immutable(self) -> None:
         """Frozen dataclass must raise on field assignment."""
-        from hiresense.ingestion.ports.jobs_repository import ScoreUpdate
         import dataclasses
+
+        from hiresense.ingestion.ports.jobs_repository import ScoreUpdate
 
         su = ScoreUpdate(job_id="abc", match_score=0.5, semantic_score=0.7)
         with pytest.raises((dataclasses.FrozenInstanceError, AttributeError)):
@@ -160,9 +161,9 @@ class TestBulkUpdateScoresLockOrder:
         from sqlalchemy import create_engine
         from sqlalchemy.orm import sessionmaker
 
-        from hiresense.shared.infrastructure.database import Base
         from hiresense.ingestion.infrastructure.jobs_repository import JobsRepository
         from hiresense.ingestion.infrastructure.models import IngestedJob  # noqa: F401
+        from hiresense.shared.infrastructure.database import Base
 
         engine = create_engine("sqlite:///:memory:")
         Base.metadata.create_all(engine)

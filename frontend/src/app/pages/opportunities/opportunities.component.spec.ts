@@ -2,11 +2,12 @@ import { TestBed } from '@angular/core/testing';
 import { of, throwError } from 'rxjs';
 import { OpportunitiesComponent } from './opportunities.component';
 import { OpportunitiesService } from '../../core/services/opportunities.service';
-import { PaginatedOpportunitiesResponse } from '@core/contracts/paginated-opportunities-response.model';
+import { Page } from '@core/contracts/page.model';
+import { Opportunity } from '@core/contracts/opportunity.model';
 import { FetchOpportunitiesResponse } from '@core/contracts/fetch-opportunities-response.model';
 
 function makeOpportunitiesService(overrides: Partial<OpportunitiesService> = {}) {
-  const listResponse: PaginatedOpportunitiesResponse = {
+  const listResponse: Page<Opportunity> = {
     items: [
       {
         id: '1',
@@ -32,8 +33,9 @@ function makeOpportunitiesService(overrides: Partial<OpportunitiesService> = {})
       },
     ],
     total: 1,
-    page: 1,
-    page_size: 20,
+    limit: 20,
+    offset: 0,
+    total_pages: 1,
   };
   const fetchResponse: FetchOpportunitiesResponse = {
     sources: {},

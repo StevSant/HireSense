@@ -12,7 +12,6 @@ from hiresense.ingestion.domain.models import NormalizedJob
 from hiresense.ingestion.domain.semantic_pre_ranker import SemanticPreRanker
 from hiresense.shared.ports.vector_store import ScoredResult
 
-
 # ---------------------------------------------------------------------------
 # Test helpers / fakes
 # ---------------------------------------------------------------------------

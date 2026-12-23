@@ -13,10 +13,10 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from hiresense.ingestion.domain.job_query_service import JobQueryService
 from hiresense.ingestion.domain.models import NormalizedJob
 from hiresense.ingestion.domain.portal_config import PortalsConfig
 from hiresense.ingestion.domain.portal_scanner import PortalScanner
-from hiresense.ingestion.domain.job_query_service import JobQueryService
 from hiresense.ingestion.infrastructure import InMemoryJobsRepository
 from hiresense.ingestion.ports.jobs_repository import ScoreUpdate
 

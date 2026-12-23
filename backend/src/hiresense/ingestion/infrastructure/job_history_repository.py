@@ -7,8 +7,8 @@ from typing import Any
 from sqlalchemy import delete, func, insert, select
 
 from hiresense.ingestion.domain.ingestion_run_summary import IngestionRunSummary
-from hiresense.ingestion.domain.job_history_event import JobHistoryEvent
 from hiresense.ingestion.domain.job_closure_reason import JobClosureReason
+from hiresense.ingestion.domain.job_history_event import JobHistoryEvent
 from hiresense.ingestion.domain.job_history_event_type import JobHistoryEventType
 from hiresense.ingestion.infrastructure.ingestion_run_orm import IngestionRunOrm
 from hiresense.ingestion.infrastructure.job_history_event_orm import JobHistoryEventOrm

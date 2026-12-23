@@ -59,9 +59,17 @@ class DraftRepositoryImpl(SqlRepository):
             raise RuntimeError(f"autopilot draft {draft.id} vanished before finalize")
         return updated
 
-    def list(self, limit: int) -> list[AutopilotDraft]:
-        stmt = select(AutopilotDraftOrm).order_by(AutopilotDraftOrm.created_at.desc()).limit(limit)
+    def list(self, limit: int, offset: int = 0) -> list[AutopilotDraft]:
+        stmt = (
+            select(AutopilotDraftOrm)
+            .order_by(AutopilotDraftOrm.created_at.desc(), AutopilotDraftOrm.id)
+            .limit(limit)
+            .offset(offset)
+        )
         return self._select_all(stmt, _to_domain)
+
+    def count(self) -> int:
+        return self._count(select(AutopilotDraftOrm))
 
     def exists_for_job(self, job_id: str) -> bool:
         with self._session_factory() as session:

@@ -13,7 +13,6 @@ from hiresense.ingestion.domain.portal_scanner import (
 from hiresense.ingestion.infrastructure import InMemoryJobsRepository
 from hiresense.shared.kernel.events import DomainEvent
 
-
 # ---------------------------------------------------------------------------
 # Fakes
 # ---------------------------------------------------------------------------

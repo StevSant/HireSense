@@ -7,7 +7,6 @@ from dataclasses import dataclass
 from typing import Any
 
 from hiresense.composition.shared_infra import SharedInfra
-from hiresense.shared.kernel.events import TrackingStatusChangedEvent
 from hiresense.preference.api.provider import PreferenceProvider
 from hiresense.preference.domain import (
     FeedbackKind,
@@ -17,6 +16,7 @@ from hiresense.preference.domain import (
     status_to_feedback_kind,
 )
 from hiresense.preference.infrastructure import PreferenceRepository
+from hiresense.shared.kernel.events import TrackingStatusChangedEvent
 
 logger = logging.getLogger(__name__)
 

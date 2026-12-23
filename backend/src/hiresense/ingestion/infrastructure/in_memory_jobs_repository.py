@@ -160,6 +160,9 @@ class InMemoryJobsRepository:
             if jid in self._jobs:
                 self._last_checked[jid] = now
 
+    def has_any(self) -> bool:
+        return bool(self._jobs)
+
     def list_all(self) -> list[NormalizedJob]:
         return list(self._jobs.values())
 

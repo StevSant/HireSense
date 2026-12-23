@@ -9,13 +9,13 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from hiresense.identity.api.dependencies import require_auth
-from hiresense.shared.infrastructure.database import Base
-from hiresense.shared.kernel import SlidingWindowRateLimiter
 from hiresense.outreach.api import router as outreach_router
 from hiresense.outreach.api.dependencies import get_outreach_service
 from hiresense.outreach.domain import OutreachMessageGenerator, OutreachService
 from hiresense.outreach.infrastructure import OutreachRepository
 from hiresense.outreach.infrastructure.orm import OutreachEventOrm  # noqa: F401
+from hiresense.shared.infrastructure.database import Base
+from hiresense.shared.kernel import SlidingWindowRateLimiter
 
 
 class _StubSender:
@@ -115,7 +115,8 @@ async def test_generate_record_list_flow():
         assert rec.status_code == 201
 
         events = await c.get(f"/outreach/events?application_id={app_id}")
-        assert events.status_code == 200 and len(events.json()) == 1
+        assert events.status_code == 200 and len(events.json()["items"]) == 1
+        assert events.json()["total"] == 1
 
 
 @pytest.mark.asyncio

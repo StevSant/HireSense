@@ -12,6 +12,7 @@ from hiresense.cover_letter_templates.api.schemas import (
 from hiresense.cover_letter_templates.domain.models import CoverLetterTemplate
 from hiresense.cover_letter_templates.domain.services import CoverLetterTemplateService
 from hiresense.identity.api.dependencies import require_auth
+from hiresense.shared.kernel import Page, PageParams, get_wide_page_params
 
 router = APIRouter(
     prefix="/cover-letter-templates",
@@ -20,11 +21,13 @@ router = APIRouter(
 )
 
 
-@router.get("", response_model=list[CoverLetterTemplate])
+@router.get("", response_model=Page[CoverLetterTemplate])
 def list_templates(
+    page: PageParams = Depends(get_wide_page_params),
     service: CoverLetterTemplateService = Depends(get_template_service),
-) -> list[CoverLetterTemplate]:
-    return service.list()
+) -> Page[CoverLetterTemplate]:
+    rows = service.list(limit=page.limit, offset=page.offset)
+    return Page[CoverLetterTemplate].of(rows, total=service.count(), params=page)
 
 
 @router.post("", response_model=CoverLetterTemplate, status_code=201)

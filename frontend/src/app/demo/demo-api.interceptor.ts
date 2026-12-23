@@ -8,14 +8,17 @@ import {
 } from '@angular/common/http';
 import { Observable, of, throwError } from 'rxjs';
 import {
+  demoAgenda,
   demoApplicationMatch,
   demoApplication,
   demoApplications,
   demoComp,
   demoFunnel,
   demoFocus,
+  demoInterviews,
   demoJobs,
   demoJobsPage,
+  demoKeywordReport,
   demoMarket,
   demoPortfolioEngagement,
   demoProfile,
@@ -68,6 +71,15 @@ function demoResponse(method: string, path: string): unknown | undefined {
   if (method === 'GET' && path === '/api/auth/me') {
     return { username: 'demo.candidate', role: 'user' };
   }
+  if (method === 'GET' && path === '/api/agenda') {
+    return demoAgenda;
+  }
+  if (method === 'GET' && path === '/api/agenda/interviews') {
+    return demoInterviews;
+  }
+  if (method === 'GET' && path === '/api/applications/demo-app-1/keyword-report') {
+    return demoKeywordReport;
+  }
   if (method === 'GET' && path === '/api/ingestion/jobs') {
     return demoJobsPage;
   }
@@ -76,7 +88,14 @@ function demoResponse(method: string, path: string): unknown | undefined {
     return demoJobs.find((job) => job.id === jobId);
   }
   if (method === 'GET' && path === '/api/applications') {
-    return demoApplications;
+    // Same Page envelope the real list endpoint returns.
+    return {
+      items: demoApplications,
+      total: demoApplications.length,
+      limit: demoApplications.length,
+      offset: 0,
+      total_pages: 1,
+    };
   }
   if (method === 'GET' && path === '/api/applications/demo-app-1') {
     return demoApplication;

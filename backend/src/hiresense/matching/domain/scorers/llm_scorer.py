@@ -4,8 +4,8 @@ import logging
 from abc import ABC, abstractmethod
 from typing import Any
 
-from hiresense.shared.kernel import extract_json
 from hiresense.matching.domain.scorers.base import DimensionResult
+from hiresense.shared.kernel import extract_json
 from hiresense.shared.ports import LLMPort
 
 logger = logging.getLogger(__name__)

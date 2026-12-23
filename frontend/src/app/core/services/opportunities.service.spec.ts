@@ -22,13 +22,13 @@ describe('OpportunitiesService', () => {
     const req = httpMock.expectOne(
       (r) =>
         r.url === '/api/opportunities' &&
-        r.params.get('page') === '2' &&
-        r.params.get('page_size') === '25' &&
+        r.params.get('offset') === '25' &&
+        r.params.get('limit') === '25' &&
         r.params.get('kind') === 'conference' &&
         r.params.get('funded_only') === 'true',
     );
     expect(req.request.method).toBe('GET');
-    req.flush({ items: [], total: 0, page: 2, page_size: 25 });
+    req.flush({ items: [], total: 0, limit: 25, offset: 25, total_pages: 0 });
   });
 
   it('fetch POSTs /opportunities/fetch', () => {

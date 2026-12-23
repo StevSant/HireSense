@@ -3,16 +3,16 @@ from __future__ import annotations
 import uuid
 from typing import Any, Protocol
 
+from hiresense.applications.domain.application_packet import (
+    ApplicationPacket,
+    ApplicationPacketState,
+)
 from hiresense.applications.domain.models import (
     ApplicationCoverLetter,
     ApplicationCvOptimization,
     ApplicationInterviewPrep,
     ApplicationJobSnapshot,
     ApplicationMatch,
-)
-from hiresense.applications.domain.application_packet import (
-    ApplicationPacket,
-    ApplicationPacketState,
 )
 
 

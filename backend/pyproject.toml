@@ -21,6 +21,9 @@ dependencies = [
     "langchain-core>=1.5.2",
     "langchain-anthropic>=1.5.3",
     "sentence-transformers>=5.6.1",
+    # Not imported directly: sentence-transformers needs it. Declared here only
+    # because [tool.uv.sources] applies to direct dependencies alone.
+    "torch>=2.11.0",
     "feedparser>=6.0.13",
     "beautifulsoup4>=4.15.0",
     "pyyaml>=6.0",
@@ -51,6 +54,16 @@ apply-agent = "hiresense.runner.cli:main"
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
+
+# PyPI's Linux torch wheels bundle CUDA, adding gigabytes of NVIDIA libraries
+# that nothing here uses. Windows and macOS wheels on PyPI are already CPU-only.
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/hiresense"]

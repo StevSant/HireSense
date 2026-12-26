@@ -29,6 +29,7 @@ from hiresense.ingestion.domain.normalizers.smartrecruiters_normalizer import (
     SmartRecruitersNormalizer,
 )
 from hiresense.ingestion.domain.normalizers.the_muse_normalizer import TheMuseNormalizer
+from hiresense.ingestion.domain.normalizers.thejobsapi_normalizer import TheJobsApiNormalizer
 from hiresense.ingestion.domain.normalizers.thoughtworks_normalizer import ThoughtworksNormalizer
 from hiresense.ingestion.domain.normalizers.weworkremotely_normalizer import (
     WeWorkRemotelyNormalizer,
@@ -58,6 +59,7 @@ __all__ = [
     "LinkedInNormalizer",
     "MonsterNormalizer",
     "RecruiteeNormalizer",
+    "TheJobsApiNormalizer",
     "RemotiveNormalizer",
     "SmartRecruitersNormalizer",
     "TheMuseNormalizer",

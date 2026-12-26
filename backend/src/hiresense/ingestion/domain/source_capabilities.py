@@ -61,6 +61,7 @@ SOURCE_TIER: dict[str, int] = {
     "yc_jobs": 1,
     "wellfound": 1,
     "getonboard": 2,
+    "thejobsapi": 2,
     "remotive": 2,
     "jobicy": 2,
     "himalayas": 2,
@@ -85,6 +86,15 @@ def source_tier(source: str) -> int:
 
 
 SOURCE_CAPABILITY_REGISTRY: dict[str, SourceCapabilities] = {
+    "thejobsapi": SourceCapabilities(
+        source="thejobsapi",
+        display_name="The Jobs API (US sample)",
+        source_type=SourceType.API,
+        integration="official_api",
+        apply_access_note="Application steps depend on the original job board.",
+        limitations="Daily US sample only. Missing jobs may still be open.",
+        closure_strategy="none",
+    ),
     "remotive": SourceCapabilities(
         source="remotive",
         display_name="Remotive",

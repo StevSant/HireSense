@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any
 from hiresense.autohunt.domain.digest import Digest
 from hiresense.autohunt.domain.digest_entry import DigestEntry
 from hiresense.ingestion.domain.job_scorer import score_job_against_skills
+from hiresense.shared.kernel import build_skill_set
 from hiresense.shared.observability import get_domain_metrics
 
 if TYPE_CHECKING:
@@ -65,7 +66,7 @@ class AutoHuntService:
         # Precompute skill overlap exactly as the jobs-list endpoint does, so the
         # digest's match_score is the SAME combined skill+semantic score the UI
         # shows (and the floor is applied to the same scale). See spec Goal 3.
-        skill_set = {s.lower() for s in candidate_skills if s}
+        skill_set = build_skill_set(candidate_skills)
         skill_by_id = (
             {j.id: score_job_against_skills(j, skill_set) for j in new_jobs}
             if candidate_skills

@@ -52,14 +52,16 @@ class GetOnBoardNormalizer:
             location = f"{', '.join(clean_countries)} (Hybrid)" if clean_countries else "Hybrid"
         else:
             location = ", ".join(clean_countries)
-        tags = [
-            tag_ref.get("id", "")
+        # The API exposes tags only as opaque numeric ids, which can never match a
+        # candidate skill. Drop them, and keep the coarse category ("Programming")
+        # out of `skills`: a lone unmatchable entry scores every job 0 and blocks
+        # the scorer's fallback to the title and description text.
+        tag_ids = [
+            str(tag_ref.get("id") or "")
             for tag_ref in relationships.get("tags", {}).get("data", [])
-            if tag_ref.get("id")
         ]
-        category = attrs.get("category_name", "")
-        if category and category not in tags:
-            tags.append(category)
+        tags = [tag_id for tag_id in tag_ids if tag_id and not tag_id.isdigit()]
+        category = attrs.get("category_name")
         latam_countries = (
             "Chile",
             "Colombia",
@@ -89,6 +91,7 @@ class GetOnBoardNormalizer:
             "company": str(attrs.get("company_name") or company_id),
             "description": description,
             "skills": tags,
+            "categories": [category] if category else [],
             "location": location,
             "salary_range": salary_range,
             "url": links.get("public_url", ""),

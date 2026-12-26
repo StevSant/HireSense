@@ -30,6 +30,7 @@ from hiresense.network.domain import normalize_company
 from hiresense.network.ports import ContactsRepositoryPort
 from hiresense.portfolio.domain import PortfolioEnrichmentService
 from hiresense.profile.domain import ProfileService
+from hiresense.shared.kernel import build_skill_set
 
 _ALLOWED_SORTS = frozenset(
     f"{field}_{direction}"
@@ -249,7 +250,7 @@ class JobFeedService:
         # semantic scoring without recomputing the overlap.
         skill_by_id: dict[str, float | None] = {}
         if candidate_skills:
-            skill_set = {s.lower() for s in candidate_skills if s}
+            skill_set = build_skill_set(candidate_skills)
             for job in all_jobs:
                 skill_by_id[job.id] = score_job_against_skills(job, skill_set)
             all_jobs = [

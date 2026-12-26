@@ -3,6 +3,7 @@ from __future__ import annotations
 import re
 
 from hiresense.ingestion.domain.models import NormalizedJob
+from hiresense.shared.kernel import build_skill_set
 
 # Each candidate-skill mention in a job's title/description adds this much to
 # the fallback text score, capped at 1.0. 4 mentions = "strong fit".
@@ -116,7 +117,7 @@ def score_jobs(
     candidate_skills: list[str],
 ) -> list[NormalizedJob]:
     """Return new NormalizedJob instances with match_score populated."""
-    skill_set = {s.lower() for s in candidate_skills if s}
+    skill_set = build_skill_set(candidate_skills)
     if not skill_set:
         return jobs
     return [

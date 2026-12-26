@@ -72,13 +72,13 @@ export class MatchingComponent implements OnInit {
   availableLanguages = computed(() => Object.keys(this.profileService.profiles()));
   selectedCvLanguage = signal('en');
 
-  /** Profile skills as array for chip display */
-  profileSkills = computed(() => {
+  private selectedProfile = computed(() => {
     const profiles = this.profileService.profiles();
-    const lang = this.selectedCvLanguage();
-    const profile = profiles[lang] ?? Object.values(profiles)[0];
-    return profile?.skills ?? [];
+    return profiles[this.selectedCvLanguage()] ?? Object.values(profiles)[0] ?? null;
   });
+
+  /** Profile skills as array for chip display */
+  profileSkills = computed(() => this.selectedProfile()?.skills ?? []);
 
   constructor() {}
 
@@ -170,9 +170,7 @@ export class MatchingComponent implements OnInit {
   }
 
   private applyProfile(): void {
-    const profiles = this.profileService.profiles();
-    const lang = this.selectedCvLanguage();
-    const profile = profiles[lang] ?? Object.values(profiles)[0];
+    const profile = this.selectedProfile();
     if (!profile) return;
 
     // Update selected language to match what we actually found
@@ -245,7 +243,9 @@ export class MatchingComponent implements OnInit {
   }
 
   evaluate(): void {
+    const profile = this.selectedProfile();
     const req: EvaluateRequest = {
+      ...(profile ? { profile_id: profile.id } : {}),
       job_title: this.jobDescription().split('\n')[0] || 'Unknown',
       company: 'Unknown',
       description: this.jobDescription(),

@@ -150,6 +150,35 @@ describe('MatchingComponent', () => {
     expect(cmp.error()).toBe('no match');
   });
 
+  it('evaluates against the selected profile', () => {
+    const evaluate = vi.fn(() =>
+      of({ composite_score: 0.7, job_title: 'X', company: 'Y', dimensions: [] }),
+    );
+    const { fixture } = mount({
+      profiles: { en: makeProfile(), es: makeProfile({ id: 'p-es', language: 'es' }) },
+      matching: { evaluate },
+    });
+    const cmp = fixture.componentInstance;
+    cmp.onCvLanguageChange('es');
+
+    cmp.evaluate();
+
+    expect(evaluate).toHaveBeenCalledWith(expect.objectContaining({ profile_id: 'p-es' }));
+  });
+
+  it('omits profile_id when no profile has been uploaded', () => {
+    const evaluate = vi.fn(() =>
+      of({ composite_score: 0.7, job_title: 'X', company: 'Y', dimensions: [] }),
+    );
+    const { fixture } = mount({ matching: { evaluate } });
+
+    fixture.componentInstance.evaluate();
+
+    expect(evaluate).toHaveBeenCalledWith(
+      expect.not.objectContaining({ profile_id: expect.anything() }),
+    );
+  });
+
   it('keeps an analyze result readable from a fresh component instance after the original is destroyed mid-run (survives navigation)', () => {
     const subject = new Subject<ReturnType<typeof makeMatchResult>>();
     const profileService = {

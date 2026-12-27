@@ -10,7 +10,15 @@ export type OpportunityType =
   | 'other'
   | 'unknown';
 
-export type InternationalPathway = 'international' | 'visa_sponsorship' | 'worldwide_remote';
+export type InternationalPathway =
+  | 'international'
+  | 'visa_sponsorship'
+  | 'worldwide_remote'
+  | 'remote_latam'
+  | 'us_move'
+  | 'us_visa_sponsorship'
+  | 'us_internship'
+  | 'us_past_sponsor';
 
 export interface SourceProvenance {
   source: string;
@@ -70,6 +78,10 @@ export interface NormalizedJob {
   // Explicit routes stated or structurally indicated by the posting; an empty
   // list means no international route was identified.
   international_pathways?: InternationalPathway[];
+  /** New H-1B approvals on public record; null when unknown. */
+  employer_h1b_approvals?: number | null;
+  /** Why a job ranks where it does; filled only in the "Move to US" view. */
+  relocation_reasons?: string[];
   requires_existing_work_authorization?: boolean | null;
   visa_sponsorship_available?: boolean | null;
   status?: 'open' | 'closed';

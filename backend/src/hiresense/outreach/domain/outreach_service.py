@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from hiresense.outreach.domain.email_message import EmailMessage
+from hiresense.outreach.domain.outreach_audience import OutreachAudience
 from hiresense.outreach.domain.outreach_event import OutreachEvent
 from hiresense.outreach.domain.outreach_event_kind import OutreachEventKind
 from hiresense.outreach.domain.outreach_nudge import OutreachNudge
@@ -55,6 +56,8 @@ class OutreachService:
         *,
         contact_name: str | None = None,
         channel: str | None = None,
+        audience: OutreachAudience = OutreachAudience.HIRING_TEAM,
+        video_url: str | None = None,
     ) -> str:
         app = self._tracking.get(application_id)  # raises ValueError if missing
         profile = await self._profile.get_current_profile(self._language)
@@ -82,6 +85,8 @@ class OutreachService:
             channel=channel,
             max_chars=self._max_chars,
             portfolio_section=portfolio_section,
+            audience=audience,
+            video_url=video_url,
         )
 
     def record(

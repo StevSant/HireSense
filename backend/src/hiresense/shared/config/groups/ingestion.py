@@ -44,6 +44,14 @@ class IngestionSettings(BaseSettings):
     # scoring cost.
     ingestion_max_page_size: int = 100
 
+    # Path to a file exported from the USCIS H-1B Employer Data Hub. When set,
+    # US roles at employers with approved new H-1B petitions get the
+    # "past sponsor" route. Blank leaves every employer's record unknown.
+    h1b_employer_data_path: str = ""
+
+    # Yearly US-dollar salary from which a role ranks higher in "Move to US".
+    relocation_salary_target_usd: int = 100_000
+
     # Cold-start fairness for the all-sources match ranking: on a full rescore,
     # LLM quick-score the top-N heuristic jobs of EVERY source (in addition to
     # the visible page) so a strong job from a source the heuristic underrates

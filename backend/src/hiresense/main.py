@@ -51,8 +51,13 @@ from hiresense.identity.api import router as auth_router
 from hiresense.inbox.api import router as inbox_router
 from hiresense.inbox.domain.signal_state import SignalState
 from hiresense.ingestion.api import router as ingestion_router
+from hiresense.interview.api import pitch_router
 from hiresense.interview.api import router as interview_router
-from hiresense.interview.domain import InterviewPrepError
+from hiresense.interview.domain import (
+    InterviewPrepError,
+    PitchCoachError,
+    PitchCoachUnavailableError,
+)
 from hiresense.matching.api import router as matching_router
 from hiresense.network.api import router as network_router
 from hiresense.notifications.api import router as notifications_router
@@ -161,6 +166,16 @@ def create_app() -> FastAPI:
     ) -> JSONResponse:
         logging.getLogger(__name__).warning("Interview prep generation failed: %s", exc)
         return JSONResponse(status_code=503, content={"detail": "Interview prep generation failed"})
+
+    # 503 means "configure an LLM"; an unusable model reply is a 502 worth retrying.
+    @app.exception_handler(PitchCoachError)
+    async def _pitch_coach_error_handler(_request: Request, exc: PitchCoachError) -> JSONResponse:
+        logging.getLogger(__name__).warning("Pitch coach failed: %s", exc)
+        if isinstance(exc, PitchCoachUnavailableError):
+            return JSONResponse(status_code=503, content={"detail": "LLM is not configured"})
+        return JSONResponse(
+            status_code=502, content={"detail": "The coach gave an unusable reply. Try again."}
+        )
 
     app.state.settings = settings
 
@@ -299,6 +314,7 @@ def create_app() -> FastAPI:
     interview = build_interview(infra, tracked)
     app.state.interview = interview.provider
     app.include_router(interview_router)
+    app.include_router(pitch_router)
 
     # --- Cover letter templates ---
     app.state.cover_letter_templates = build_cover_letter_templates(infra)

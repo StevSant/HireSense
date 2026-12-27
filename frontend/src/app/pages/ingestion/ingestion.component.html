@@ -316,6 +316,9 @@
                 @if (isRecentlyFetched(job.id)) {
                   <span class="badge badge-new" title="Added by the most recent fetch">New</span>
                 }
+                @if (job.relocation_reasons?.length) {
+                  <span class="relocation-reasons">{{ job.relocation_reasons.join(' · ') }}</span>
+                }
               </td>
               <td class="cell-truncate" [title]="job.company">
                 <app-company-link [name]="job.company" />

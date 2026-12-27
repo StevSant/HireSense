@@ -244,7 +244,11 @@ export class IngestionComponent implements OnInit {
   }
 
   hasInternationalPathway(job: NormalizedJob): boolean {
-    return (job.international_pathways?.length ?? 0) > 0 || job.visa_sponsorship_available === true;
+    // US internships and past sponsors are leads to ask about, not stated routes.
+    return (
+      (job.international_pathways?.includes('international') ?? false) ||
+      job.visa_sponsorship_available === true
+    );
   }
 
   requiresMove(job: NormalizedJob): boolean {

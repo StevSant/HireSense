@@ -106,6 +106,11 @@ FEATURE_REGISTRY: tuple[FeatureDescriptor, ...] = (
         description="Generates competencies, technical topics, negotiation points.",
     ),
     FeatureDescriptor(
+        key="pitch_coach",
+        name="Pitch Coach",
+        description="Reviews project video transcripts and answers to follow-up questions.",
+    ),
+    FeatureDescriptor(
         key="company_research",
         name="Company Research",
         description="Analyzes companies for research notes.",

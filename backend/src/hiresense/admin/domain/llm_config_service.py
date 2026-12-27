@@ -35,6 +35,8 @@ BATCH_FEATURE_KEYS: frozenset[str] = frozenset(
     {
         "match_quick_scorer",
         "match_dimension_scorer",
+        # One reply holds the critique, the questions and a full script.
+        "pitch_coach",
     }
 )
 

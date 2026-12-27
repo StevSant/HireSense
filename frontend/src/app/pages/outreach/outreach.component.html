@@ -86,6 +86,26 @@
       </div>
     </div>
 
+    <div class="field-row">
+      <div class="field">
+        <label for="audience">Writing to</label>
+        <select id="audience" [ngModel]="audience()" (ngModelChange)="audience.set($event)">
+          <option value="hiring_team">Recruiter or hiring manager</option>
+          <option value="founder">Founder (leads with your project)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="video-url">Project video link (optional)</label>
+        <input
+          id="video-url"
+          type="url"
+          [ngModel]="videoUrl()"
+          (ngModelChange)="videoUrl.set($event)"
+          placeholder="https://"
+        />
+      </div>
+    </div>
+
     <button class="btn-primary" (click)="generate()" [disabled]="generating() || !hasSelection()">
       @if (generating()) {
         Generating…

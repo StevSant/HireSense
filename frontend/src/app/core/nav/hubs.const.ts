@@ -37,6 +37,7 @@ export const HUBS: readonly Hub[] = [
       { label: 'Applications', path: '/dashboard/applications' },
       { label: 'Inbox review', path: '/dashboard/applications/signals' },
       { label: 'Interview', path: '/dashboard/interview' },
+      { label: 'Pitch practice', path: '/dashboard/pitch' },
       { label: 'Outreach', path: '/dashboard/outreach' },
     ],
   },

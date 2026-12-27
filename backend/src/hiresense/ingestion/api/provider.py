@@ -9,6 +9,7 @@ from hiresense.ingestion.domain.quick_scoring_service import QuickScoringService
 from hiresense.ingestion.domain.semantic_pre_ranker import SemanticPreRanker
 from hiresense.ingestion.domain.semantic_scoring_service import SemanticScoringService
 from hiresense.ingestion.domain.services import IngestionOrchestrator
+from hiresense.ingestion.ports.h1b_employer_index import H1bEmployerIndexPort
 from hiresense.ingestion.ports.job_history import JobHistoryPort
 from hiresense.matching.domain.deep_analysis_service import DeepAnalysisService
 
@@ -27,6 +28,7 @@ class IngestionProvider:
         revalidation_service: JobRevalidationService | None = None,
         backfill_service: EmbeddingBackfillService | None = None,
         job_history: JobHistoryPort | None = None,
+        h1b_index: H1bEmployerIndexPort | None = None,
     ) -> None:
         self._orchestrator = orchestrator
         self._job_query = job_query
@@ -39,6 +41,7 @@ class IngestionProvider:
         self._revalidation_service = revalidation_service
         self._backfill_service = backfill_service
         self._job_history = job_history
+        self._h1b_index = h1b_index
 
     def get_orchestrator(self) -> IngestionOrchestrator:
         return self._orchestrator
@@ -72,3 +75,6 @@ class IngestionProvider:
 
     def get_job_history(self) -> JobHistoryPort | None:
         return self._job_history
+
+    def get_h1b_index(self) -> H1bEmployerIndexPort | None:
+        return self._h1b_index

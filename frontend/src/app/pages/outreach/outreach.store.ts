@@ -10,6 +10,7 @@ import { ComboboxOption } from '@core/components/combobox';
 import { ApplicationListItem } from '@core/contracts/application-list-item.model';
 import { GenerateResponse } from '@core/contracts/generate-response.model';
 import { NetworkContact } from '@core/contracts/network-contact.model';
+import { OutreachAudience } from '@core/contracts/outreach-audience.model';
 import { OutreachEvent } from '@core/contracts/outreach-event.model';
 import { OutreachEventKind } from '@core/contracts/outreach-event-kind.model';
 import { OutreachNudge } from '@core/contracts/outreach-nudge.model';
@@ -63,6 +64,8 @@ export class OutreachStore {
 
   contactName = signal('');
   channel = signal('');
+  audience = signal<OutreachAudience>('hiring_team');
+  videoUrl = signal('');
   // Editable — seeded from a generated draft, but the user can hand-edit it
   // afterwards, so it stays a plain signal rather than a computed mirror of
   // the cached run result.
@@ -219,6 +222,7 @@ export class OutreachStore {
     this.manualNotice.set('');
     const contact = this.contactName().trim();
     const channel = this.channel().trim();
+    const videoUrl = this.videoUrl().trim();
     // Captured once: an explicit Generate click always overwrites `message`
     // (and (re)marks the key seeded) with whatever this run produces, even
     // if the selection somehow changes before the response lands.
@@ -229,6 +233,8 @@ export class OutreachStore {
         application_id: applicationId,
         ...(contact ? { contact_name: contact } : {}),
         ...(channel ? { channel } : {}),
+        ...(this.audience() === 'founder' ? { audience: 'founder' as const } : {}),
+        ...(videoUrl ? { video_url: videoUrl } : {}),
       }),
       (err) => this.mapGenerateError(err),
       (res) => {
@@ -244,6 +250,9 @@ export class OutreachStore {
     }
     if (err?.status === 404) {
       return 'That application could not be found.';
+    }
+    if (err?.status === 422) {
+      return 'Check the video link: it must be a full address starting with https://.';
     }
     return err?.error?.detail ?? 'Could not generate a message.';
   }

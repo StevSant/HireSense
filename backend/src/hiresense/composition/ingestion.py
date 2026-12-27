@@ -89,6 +89,7 @@ from hiresense.ingestion.domain.normalizers import (
 from hiresense.ingestion.domain.quick_scoring_service import QuickScoringService
 from hiresense.ingestion.domain.source_health import SourceHealthTracker
 from hiresense.ingestion.infrastructure import (
+    CsvH1bEmployerIndex,
     JobHistoryRepository,
     JobMatchCacheRepository,
     JobsRepository,
@@ -522,6 +523,7 @@ def build_ingestion(
         revalidation_service=revalidation_service,
         backfill_service=backfill_service,
         job_history=job_history_repo,
+        h1b_index=CsvH1bEmployerIndex(s.h1b_employer_data_path),
     )
     return IngestionBuild(
         provider=provider,

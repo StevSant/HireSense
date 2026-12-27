@@ -66,6 +66,10 @@ class LLMSettings(BaseSettings):
     # dimension scorers. Admin-overridable in the LLM Settings UI like the
     # two models above.
     match_dimension_model: str = "claude-sonnet-4-6"
+    # Default model for the spam/low-quality check that runs on every ingested
+    # job (feature key job_quality_classifier). A three-way label does not need
+    # an advanced model, and this is the highest-volume LLM feature.
+    job_quality_model: str = "claude-haiku-4-5"
 
     # Default output token cap applied to any feature whose admin-configured
     # extra_params don't already set max_tokens. Prevents unbounded LLM output

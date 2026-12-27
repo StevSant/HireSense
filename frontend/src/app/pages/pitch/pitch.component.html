@@ -1,0 +1,179 @@
+<div class="page">
+  <header>
+    <h1>Pitch practice</h1>
+    <p class="muted">
+      Paste the transcript of a project video. You'll see how it lands with a founder, a tighter
+      script, and the questions to expect next.
+    </p>
+  </header>
+
+  <form class="card" (ngSubmit)="runReview()">
+    <label for="pitch-transcript">Transcript</label>
+    <textarea
+      id="pitch-transcript"
+      name="transcript"
+      class="form-input"
+      rows="10"
+      maxlength="20000"
+      placeholder="In Loom, open the video, choose Transcript, then copy it here."
+      [ngModel]="transcript()"
+      (ngModelChange)="transcript.set($event)"
+    ></textarea>
+
+    <label for="pitch-reply">Their reply <span class="muted">(optional)</span></label>
+    <textarea
+      id="pitch-reply"
+      name="reply"
+      class="form-input"
+      rows="3"
+      maxlength="4000"
+      [ngModel]="reply()"
+      (ngModelChange)="reply.set($event)"
+    ></textarea>
+
+    <div class="actions">
+      <label for="pitch-target">Target length</label>
+      <select
+        id="pitch-target"
+        name="target"
+        class="form-input"
+        [ngModel]="targetSeconds()"
+        (ngModelChange)="targetSeconds.set($event)"
+      >
+        @for (target of targets; track target.seconds) {
+          <option [ngValue]="target.seconds">{{ target.label }}</option>
+        }
+      </select>
+      <button type="submit" class="btn-primary" [disabled]="!canReview() || reviewing()">
+        {{ reviewing() ? 'Reviewing…' : 'Review my pitch' }}
+      </button>
+    </div>
+    @if (reviewError()) {
+      <div class="alert alert-error" role="alert">{{ reviewError() }}</div>
+    }
+  </form>
+
+  <div aria-live="polite">
+    @if (review(); as r) {
+      <section class="card" aria-labelledby="pitch-result">
+        <h2 id="pitch-result">First impression</h2>
+        <p class="impression">{{ r.first_impression }}</p>
+        <p class="muted">{{ length() }}</p>
+
+        @if (r.issues.length) {
+          <h3>What to change first</h3>
+          <ol class="issues">
+            @for (issue of r.issues; track $index) {
+              <li>
+                <q>{{ issue.quote }}</q>
+                <p>{{ issue.problem }}</p>
+                <p><strong>Try:</strong> {{ issue.fix }}</p>
+              </li>
+            }
+          </ol>
+        }
+        @if (r.missing.length) {
+          <h3>Still missing</h3>
+          <ul>
+            @for (item of r.missing; track $index) {
+              <li>{{ item }}</li>
+            }
+          </ul>
+        }
+        @if (r.strengths.length) {
+          <h3>Keep</h3>
+          <ul>
+            @for (item of r.strengths; track $index) {
+              <li>{{ item }}</li>
+            }
+          </ul>
+        }
+      </section>
+
+      @if (r.suggested_script) {
+        <section class="card" aria-labelledby="pitch-script">
+          <div class="card-head">
+            <h2 id="pitch-script">Suggested script</h2>
+            <button type="button" class="btn-secondary" (click)="copyScript(r.suggested_script)">
+              {{ copied() ? 'Copied' : 'Copy' }}
+            </button>
+          </div>
+          <p class="muted">
+            Put it in your own words, and replace anything in [brackets] with a true detail.
+          </p>
+          <p class="script">{{ r.suggested_script }}</p>
+        </section>
+      }
+
+      @if (r.likely_questions.length) {
+        <section class="card" aria-labelledby="pitch-questions">
+          <h2 id="pitch-questions">Questions to expect</h2>
+          <ul class="questions">
+            @for (item of r.likely_questions; track $index) {
+              <li>
+                <button
+                  type="button"
+                  class="btn-ghost"
+                  [attr.aria-pressed]="question() === item"
+                  (click)="practise(item)"
+                >
+                  {{ item }}
+                </button>
+              </li>
+            }
+          </ul>
+        </section>
+      }
+    }
+  </div>
+
+  @if (question()) {
+    <form class="card" (ngSubmit)="runAnswer()">
+      <label for="pitch-answer">{{ question() }}</label>
+      <textarea
+        id="pitch-answer"
+        name="answer"
+        class="form-input"
+        rows="6"
+        maxlength="4000"
+        placeholder="Say it out loud first, then type what you said."
+        [ngModel]="answer()"
+        (ngModelChange)="answer.set($event)"
+      ></textarea>
+      <div class="actions">
+        <button type="submit" class="btn-primary" [disabled]="!answer().trim() || answering()">
+          {{ answering() ? 'Reviewing…' : 'Review my answer' }}
+        </button>
+      </div>
+      @if (answerError()) {
+        <div class="alert alert-error" role="alert">{{ answerError() }}</div>
+      }
+      @if (feedback(); as f) {
+        <div class="feedback" role="status">
+          <p class="impression">{{ f.verdict }}</p>
+          @if (f.what_to_change.length) {
+            <h3>Change</h3>
+            <ul>
+              @for (item of f.what_to_change; track $index) {
+                <li>{{ item }}</li>
+              }
+            </ul>
+          }
+          @if (f.what_worked.length) {
+            <h3>Keep</h3>
+            <ul>
+              @for (item of f.what_worked; track $index) {
+                <li>{{ item }}</li>
+              }
+            </ul>
+          }
+          @if (f.follow_up_question) {
+            <button type="button" class="btn-secondary" (click)="practise(f.follow_up_question)">
+              Next: {{ f.follow_up_question }}
+            </button>
+          }
+        </div>
+      }
+    </form>
+  }
+</div>

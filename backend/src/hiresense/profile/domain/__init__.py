@@ -1,5 +1,7 @@
 from hiresense.profile.domain.apply_prefill import build_prefill
 from hiresense.profile.domain.apply_profile import ApplyProfile
+from hiresense.profile.domain.career_facts import render_career_facts
+from hiresense.profile.domain.career_level import CareerLevel
 from hiresense.profile.domain.contact_info import ContactInfo
 from hiresense.profile.domain.cv_translator import CVTranslator
 from hiresense.profile.domain.latex_parser import LaTeXParser
@@ -16,6 +18,7 @@ __all__ = [
     "CVSection",
     "CVTranslator",
     "CandidateProfile",
+    "CareerLevel",
     "ContactInfo",
     "LaTeXParser",
     "PDFParser",
@@ -25,4 +28,5 @@ __all__ = [
     "TranslationOutcome",
     "WorkAuthorizationStatus",
     "build_prefill",
+    "render_career_facts",
 ]

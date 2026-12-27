@@ -1,5 +1,6 @@
 import pytest
 
+from hiresense.outreach.domain import OutreachAudience
 from hiresense.outreach.domain.message_generator import (
     OutreachMessageGenerator,
     OutreachUnavailableError,
@@ -78,3 +79,42 @@ async def test_raises_when_no_llm():
             channel=None,
             max_chars=500,
         )
+
+
+async def _prompt_for(**overrides):
+    llm = _FakeLLM()
+    values = {
+        "company": "Acme",
+        "title": "BE",
+        "job_description": "x",
+        "candidate_name": "Bryan",
+        "candidate_summary": "s",
+        "candidate_skills": [],
+        "company_research": None,
+        "contact_name": None,
+        "style_guide": "SG",
+        "channel": None,
+        "max_chars": 500,
+    }
+    await _gen(llm).generate(**values | overrides)
+    return llm.calls[0][0]
+
+
+@pytest.mark.asyncio
+async def test_founder_message_leads_with_the_project_and_forbids_invented_results():
+    prompt = await _prompt_for(
+        audience=OutreachAudience.FOUNDER, video_url="https://example.com/video"
+    )
+
+    assert "open with the strongest thing the candidate has built" in prompt
+    assert "never invent users, results or numbers" in prompt
+    assert "https://example.com/video" in prompt
+
+
+@pytest.mark.asyncio
+async def test_default_message_still_targets_the_hiring_team():
+    prompt = await _prompt_for()
+
+    assert "state the role and one specific genuine hook" in prompt
+    assert "founder" not in prompt
+    assert "video" not in prompt

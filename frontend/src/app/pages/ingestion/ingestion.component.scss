@@ -273,11 +273,18 @@ table {
   color: var(--text-secondary);
 }
 
+/* Stays a table cell, not a flex box, so it fills rows taller than one line. */
 .actions-cell {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
   white-space: nowrap;
+
+  > * {
+    display: inline-flex;
+    vertical-align: middle;
+  }
+
+  > * + * {
+    margin-left: 0.5rem;
+  }
 }
 
 .btn-track {
@@ -645,4 +652,12 @@ tr.closed {
   background: #ede9fe;
   color: #5b21b6;
   white-space: nowrap;
+}
+
+.relocation-reasons {
+  display: block;
+  margin-top: 0.25rem;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  white-space: normal;
 }

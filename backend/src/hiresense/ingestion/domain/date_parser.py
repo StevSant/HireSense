@@ -8,7 +8,7 @@ def parse_iso_date(value: Any) -> datetime | None:
     """Best-effort parse of a date value emitted by a job-board API.
 
     Accepts:
-    - ISO 8601 strings (with or without trailing Z)
+    - ISO 8601 strings (with or without trailing Z or " UTC")
     - Date-only strings (YYYY-MM-DD)
     - Unix epoch seconds as int/float
     - None / empty string
@@ -30,7 +30,7 @@ def parse_iso_date(value: Any) -> datetime | None:
         if not text:
             return None
         # ISO 8601 with trailing Z is not parseable by fromisoformat pre-3.11
-        normalized = text.replace("Z", "+00:00")
+        normalized = text.removesuffix(" UTC").replace("Z", "+00:00")
         try:
             dt = datetime.fromisoformat(normalized)
         except ValueError:

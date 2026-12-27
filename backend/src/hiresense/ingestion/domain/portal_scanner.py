@@ -255,7 +255,7 @@ class PortalScanner:
             portal, adapter, normalizer, effective_platform, source_type, raw_jobs = fetched
 
             normalized: list[NormalizedJob] = []
-            skipped = 0
+            skipped: list[Any] = []
             first_skip_error = ""
             for raw in raw_jobs:
                 total_fetched += 1
@@ -264,7 +264,7 @@ class PortalScanner:
                 except Exception as exc:
                     # One posting the job model rejects must not cost us every
                     # portal still waiting behind this one.
-                    skipped += 1
+                    skipped.append(raw)
                     first_skip_error = first_skip_error or str(exc)
                     continue
                 if filters.keyword:
@@ -275,7 +275,8 @@ class PortalScanner:
 
             if skipped:
                 message = (
-                    f"Skipped {skipped} of {len(raw_jobs)} malformed posting(s): {first_skip_error}"
+                    f"Skipped {len(skipped)} of {len(raw_jobs)} malformed posting(s): "
+                    f"{first_skip_error}"
                 )
                 logger.warning("Portal %s: %s", portal.name, message)
                 errors.append(
@@ -285,7 +286,14 @@ class PortalScanner:
             # One bulk identity lookup + one commit per portal (was 2 queries
             # per job). Outcomes carry the resolved ids.
             outcomes = await asyncio.to_thread(self._repository.bulk_upsert, normalized)
-            seen_keys = {identity_key(o.job) for o in outcomes}
+            # Skipped postings are still on the board, so they must not count as
+            # missing. One without an id cannot be recognized: skip closure then.
+            seen_keys = {identity_key(o.job) for o in outcomes} | {
+                identity_key(NormalizedJob.model_construct(source_id=raw.source_id))
+                for raw in skipped
+                if raw.source_id
+            }
+            is_complete_snapshot = not filters.keyword and all(raw.source_id for raw in skipped)
             touched: list[NormalizedJob] = []
             for outcome in outcomes:
                 if outcome.result in (
@@ -304,9 +312,8 @@ class PortalScanner:
                 await self._indexer.index(touched)
 
             # Disappearance closure: snapshot portals only, and never during a
-            # keyword-filtered scan or one that skipped postings (neither is a
-            # complete snapshot of the board).
-            if adapter.supports_snapshot_closure() and not filters.keyword and not skipped:
+            # keyword-filtered scan (that is not a complete snapshot of the board).
+            if adapter.supports_snapshot_closure() and is_complete_snapshot:
                 closed_ids = await asyncio.to_thread(
                     self._repository.bump_missed_and_close,
                     portal.name,

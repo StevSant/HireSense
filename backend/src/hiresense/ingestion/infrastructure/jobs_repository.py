@@ -127,6 +127,14 @@ class JobsRepository(SqlRepository):
             row.status = "open"
             row.closed_at = None
 
+        # Not a content change (no re-index, no history event), but a corrected
+        # date must reach stored rows or the age limit keeps judging the old one.
+        if job.posted_date is not None:
+            row.posted_date = job.posted_date
+        # Same for the facts a board states about a posting, such as its applicant count.
+        if job.source_metadata:
+            row.source_metadata = dict(job.source_metadata)
+
         changed = row.content_hash != new_hash
         changed_fields: dict[str, Any] = diff_job_fields(row, job) if changed else {}
         if changed:
@@ -374,6 +382,11 @@ class JobsRepository(SqlRepository):
             stmt = stmt.where(
                 IngestedJob.posted_date.is_not(None),
                 IngestedJob.posted_date <= as_utc(criteria.date_to),
+            )
+        if criteria.oldest_posted:
+            stmt = stmt.where(
+                IngestedJob.posted_date.is_(None)
+                | (IngestedJob.posted_date >= as_utc(criteria.oldest_posted))
             )
         return self._select_all(stmt, _to_domain)
 

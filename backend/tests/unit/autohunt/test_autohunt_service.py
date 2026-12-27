@@ -1,10 +1,11 @@
 import uuid as uuid_mod
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
 from hiresense.autohunt.domain import Digest
 from hiresense.autohunt.domain.autohunt_service import AutoHuntService
+from hiresense.ingestion.domain.models import NormalizedJob
 
 
 class _Job:
@@ -18,6 +19,10 @@ class _Job:
         # resulting skill_by_id and sorts by the preset match_score above.
         self.skills = []
         self.description = ""
+        self.experience_requirement = ""
+        self.stated_level = None
+        self.employment_type = None
+        self.opportunity_type = "unknown"
 
 
 class _FakeJobsRepo:
@@ -168,3 +173,42 @@ async def test_run_rerank_failure_increments_metric(monkeypatch):
     assert len(metrics.automation_failures_total.calls) == 1
     _, attrs = metrics.automation_failures_total.calls[0]
     assert attrs.get("component") == "autohunt_rerank"
+
+
+@pytest.mark.asyncio
+async def test_run_skips_newly_fetched_jobs_that_were_posted_long_ago():
+    now = datetime.now(timezone.utc)
+    jobs = [
+        NormalizedJob(
+            id=job_id,
+            title="Engineer",
+            company="Acme",
+            description="D",
+            source="getonboard",
+            source_type="api",
+            url=f"https://example.com/{job_id}",
+            posted_date=posted,
+            match_score=0.9,
+        )
+        for job_id, posted in {
+            "february": now - timedelta(days=300),
+            "recent": now - timedelta(days=10),
+            "undated": None,
+        }.items()
+    ]
+    svc = AutoHuntService(
+        jobs_repo=_FakeJobsRepo(jobs),
+        pre_ranker=_FakePreRanker(),
+        profile_service=_FakeProfile(_View()),
+        digest_repo=_FakeDigestRepo(),
+        top_n=5,
+        min_score=0.6,
+        initial_lookback_days=7,
+        retention_days=90,
+        language="en",
+        max_job_age_days=90,
+    )
+
+    digest = await svc.run()
+
+    assert {entry.job_id for entry in digest.entries} == {"recent", "undated"}

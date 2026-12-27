@@ -5,6 +5,30 @@ from typing import Any
 
 from hiresense.ingestion.domain.html_stripper import strip_html
 from hiresense.ingestion.domain.models import RawJobListing
+from hiresense.ingestion.domain.seniority import SeniorityLevel
+
+# Ids from the public /seniorities endpoint: no experience, Junior, Semi Senior,
+# Senior and Expert.
+_LEVEL_BY_SENIORITY_ID = {
+    "1": SeniorityLevel.JUNIOR,
+    "2": SeniorityLevel.JUNIOR,
+    "3": SeniorityLevel.MID,
+    "4": SeniorityLevel.SENIOR,
+    "5": SeniorityLevel.LEAD,
+}
+
+
+def _stated_facts(attrs: dict[str, Any]) -> dict[str, Any]:
+    """The level and applicant count the board states, omitting what it does not."""
+    facts: dict[str, Any] = {}
+    seniority = (attrs.get("seniority") or {}).get("data") or {}
+    level = _LEVEL_BY_SENIORITY_ID.get(str(seniority.get("id")))
+    if level is not None:
+        facts["stated_level"] = level.value
+    applicants = attrs.get("applications_count")
+    if isinstance(applicants, int):
+        facts["applicants"] = applicants
+    return facts
 
 
 class GetOnBoardNormalizer:
@@ -99,4 +123,5 @@ class GetOnBoardNormalizer:
             "posted_date": posted_date,
             "remote_modality": remote_modality,
             "countries": clean_countries,
+            "source_metadata": _stated_facts(attrs),
         }

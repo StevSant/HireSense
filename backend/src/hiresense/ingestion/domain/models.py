@@ -108,6 +108,12 @@ class NormalizedJob(BaseModel):
     # Transient: new H-1B approvals on public record for this employer, filled in
     # per request when an employer data file is configured. None means unknown.
     employer_h1b_approvals: int | None = None
+    # Transient, filled in for the visible page: the level the role is for, the
+    # years it asks for, and how many levels that is above the candidate. None
+    # means the posting (or, for the last one, the profile) does not say.
+    role_level: str | None = None
+    min_years_experience: int | None = None
+    levels_above_candidate: int | None = None
     # Transient: set only for the "Move to US" view (see with_relocation_fit).
     relocation_score: float | None = None
     relocation_reasons: list[str] = Field(default_factory=list)
@@ -116,7 +122,9 @@ class NormalizedJob(BaseModel):
     @property
     def opportunity_type(self) -> str:
         """Normalized role type used by the opportunity filter and UI."""
-        return classify_opportunity_type(self.employment_type, self.title, self.description).value
+        return classify_opportunity_type(
+            self.employment_type, self.title, self.description, self.stated_level
+        ).value
 
     @computed_field  # type: ignore[prop-decorator]
     @property
@@ -139,6 +147,12 @@ class NormalizedJob(BaseModel):
         """Text to read the required experience from: the board's own field, else the body."""
         stated = self.source_metadata.get("min_experience")
         return stated if isinstance(stated, str) and stated.strip() else self.description
+
+    @property
+    def stated_level(self) -> str | None:
+        """The level the board itself gives, a SeniorityLevel value."""
+        stated = self.source_metadata.get("stated_level")
+        return stated if isinstance(stated, str) else None
 
     # Apply-access is a property of the *board*, not of the posting, so it is
     # resolved from the source capability registry at read time rather than

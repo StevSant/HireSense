@@ -157,7 +157,7 @@ describe('IngestionComponent — fetch completion feedback', () => {
 
   afterEach(() => httpMock.verify());
 
-  it('reports new jobs and reloads the saved list without rescoring after fetch completes', () => {
+  it('reports new jobs and reloads the saved list before scoring after fetch completes', () => {
     const fixture = TestBed.createComponent(IngestionComponent);
     const component = fixture.componentInstance;
     fixture.detectChanges();
@@ -173,6 +173,11 @@ describe('IngestionComponent — fetch completion feedback', () => {
         r.url === `${environment.apiUrl}/ingestion/jobs` && r.params.get('rescore') === 'false',
     );
     reload.flush(jobsPayload());
+    httpMock
+      .expectOne(
+        (r) => r.url === `${environment.apiUrl}/ingestion/jobs` && !r.params.has('rescore'),
+      )
+      .flush(jobsPayload());
 
     expect(component.fetching()).toBe(false);
     expect(component.fetchNotice()).toContain('3 new job(s)');

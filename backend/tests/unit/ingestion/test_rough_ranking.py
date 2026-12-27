@@ -1,16 +1,19 @@
 """How the cheap ranking treats level, missing similarity and the score floor."""
 
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
 import pytest
 
 from hiresense.ingestion.api.job_feed_service import JobFeedService
 from hiresense.ingestion.domain.job_filter import JobQueryParams, meets_min_score
+from hiresense.ingestion.domain.job_query_service import JobQueryService
 from hiresense.ingestion.domain.job_scorer import apply_level_penalty
 from hiresense.ingestion.domain.models import NormalizedJob
 from hiresense.ingestion.domain.profile_hash import score_profile_hash
 from hiresense.ingestion.domain.semantic_pre_ranker import SemanticPreRanker
 from hiresense.ingestion.domain.seniority import SeniorityLevel
+from hiresense.ingestion.infrastructure import InMemoryJobsRepository
 from hiresense.shared.ports.vector_store import ScoredResult
 
 
@@ -146,6 +149,7 @@ async def test_default_floor_is_only_lowered_when_the_llm_can_score(
             ingestion_min_match_score=0.4,
             ingestion_rough_score_margin=0.15,
             ingestion_max_job_age_days=0,
+            ingestion_max_portal_job_age_days=0,
             ingestion_max_page_size=100,
             ingestion_source_champions_per_source=0,
             ingestion_match_scoring_window=0,
@@ -173,3 +177,38 @@ def test_an_edit_late_in_the_cv_changes_the_profile_hash() -> None:
     cv = "x" * 6000
 
     assert score_profile_hash(["Python"], cv) != score_profile_hash(["Python"], cv + " new job")
+
+
+@pytest.mark.asyncio
+async def test_boards_and_portals_have_their_own_age_limits() -> None:
+    posted = datetime.now(timezone.utc) - timedelta(days=120)
+    boards, portals = InMemoryJobsRepository(), InMemoryJobsRepository()
+    boards.upsert(_job("board").model_copy(update={"posted_date": posted}))
+    portals.upsert(_job("portal").model_copy(update={"posted_date": posted}))
+    feed = JobFeedService(
+        job_query=JobQueryService(boards),
+        scanner=JobQueryService(portals),
+        profile_service=_Profiles(),
+        portfolio_enrichment=None,
+        semantic_scoring=None,
+        quick_scoring=None,
+        pre_ranker=None,
+        network_repo=None,
+        deep_analysis=None,
+        settings=SimpleNamespace(
+            ingestion_min_match_score=0.0,
+            ingestion_rough_score_margin=0.0,
+            ingestion_max_job_age_days=90,
+            ingestion_max_portal_job_age_days=180,
+            ingestion_max_page_size=100,
+            ingestion_source_champions_per_source=0,
+            ingestion_match_scoring_window=0,
+            prerank_weight_skill=0.4,
+            prerank_weight_semantic=0.6,
+            prerank_level_penalty=0.15,
+        ),
+    )
+
+    assert (await feed.list_jobs(tab="boards")).total == 0
+    assert (await feed.list_jobs(tab="boards", max_age_days=0)).total == 1
+    assert (await feed.list_jobs(tab="portals")).total == 1

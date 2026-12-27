@@ -1,0 +1,37 @@
+.level {
+  display: inline-block;
+  padding: 0.15rem 0.5rem;
+  border-radius: var(--radius-full);
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: help;
+}
+
+.level-match {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.level-stretch {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.level-far {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.level-unknown {
+  background: var(--bg-inset);
+  color: var(--text-secondary);
+}
+
+.years {
+  display: block;
+  margin-top: 0.2rem;
+  color: var(--text-muted);
+  font-size: 0.6875rem;
+  white-space: nowrap;
+}

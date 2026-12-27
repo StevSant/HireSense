@@ -6,16 +6,15 @@ from datetime import datetime, timedelta, timezone
 
 from pydantic import BaseModel
 
+from hiresense.ingestion.domain.job_signals import read_job_signals
 from hiresense.ingestion.domain.job_sort import sort_jobs
 from hiresense.ingestion.domain.models import NormalizedJob
 from hiresense.ingestion.domain.opportunity import (
     InternationalPathway,
     OpportunityType,
-    classify_opportunity_type,
 )
 from hiresense.ingestion.domain.seniority import (
     SeniorityLevel,
-    detect_seniority,
     extract_min_years,
 )
 from hiresense.shared.kernel import as_utc
@@ -145,7 +144,7 @@ def filter_and_paginate(
 
     if params.seniority_levels:
         allowed = set(params.seniority_levels)
-        filtered = [j for j in filtered if detect_seniority(j.title, j.description) in allowed]
+        filtered = [j for j in filtered if read_job_signals(j).level in allowed]
 
     if params.max_years_experience is not None:
         cap = params.max_years_experience
@@ -154,12 +153,7 @@ def filter_and_paginate(
         ]
 
     if params.opportunity_type:
-        filtered = [
-            j
-            for j in filtered
-            if classify_opportunity_type(j.employment_type, j.title, j.description)
-            == params.opportunity_type
-        ]
+        filtered = [j for j in filtered if j.opportunity_type == params.opportunity_type.value]
 
     if params.international_pathway:
         filtered = [

@@ -58,6 +58,11 @@ export class IngestionStore {
   // sources via "Fetch Jobs". A plain page load reads already-stored jobs and
   // must not imply we're hitting the job boards.
   fetching = signal(false);
+  // True while the server scores newly fetched jobs. The saved list stays on
+  // screen and usable meanwhile, so this must never drive the loading card.
+  scoring = signal(false);
+  // Set by a fetch or scan: score once the saved list is back on screen.
+  private scoreAfterLoad = false;
   // True only while the "Check closed" trigger request is in flight (the sweep
   // itself then runs in the background on the server).
   revalidating = signal(false);
@@ -216,12 +221,18 @@ export class IngestionStore {
       )
       .subscribe((outcome) => {
         this.loading.set(false);
+        this.scoring.set(false);
         if (outcome.ok) {
           this.dimmedJobIds.set(new Set<string>());
           this.jobs.set(outcome.res.jobs);
           this.total.set(outcome.res.total);
           this.totalPages.set(outcome.res.total_pages);
           this.connectionsByJob.set(outcome.res.connections_by_job ?? {});
+          if (this.scoreAfterLoad) {
+            this.scoreAfterLoad = false;
+            this.scoring.set(true);
+            this.loadJobs$.next(true);
+          }
         } else {
           this.error.set(outcome.err.error?.detail || 'Failed to load jobs');
         }
@@ -296,13 +307,20 @@ export class IngestionStore {
     this.loadJobs();
   }
 
-  // `rescore` defaults to true (full scoring pipeline). Pure reorder/pagination
-  // callers pass false so the server defers the blocking LLM call and reuses
-  // cached scores, while the set/order-determining steps still run (#76).
-  loadJobs(rescore = true): void {
+  // Reads saved jobs with the scores they already have. It never asks for new
+  // LLM scores: that takes up to a minute, and opening the page, switching tabs
+  // or filtering must not wait for it. Only a fetch or scan does (see below).
+  loadJobs(): void {
     this.loading.set(true);
+    this.scoring.set(false);
     this.error.set('');
-    this.loadJobs$.next(rescore);
+    this.loadJobs$.next(false);
+  }
+
+  // After new jobs arrive: show the saved list first, then score in the background.
+  private loadThenScore(): void {
+    this.scoreAfterLoad = true;
+    this.loadJobs();
   }
 
   fetchJobs(): void {
@@ -320,9 +338,7 @@ export class IngestionStore {
           this.fetchNotice.set(
             `Fetch complete: ${res.count} new job(s) ingested. The saved list was refreshed; closed-listing checks continue in the background.`,
           );
-          // The fetch already completed its expensive work. Reuse cached scores
-          // for the immediate refresh so the new rows are visible promptly.
-          this.loadJobs(false);
+          this.loadThenScore();
         },
         error: (err: HttpErrorResponse) => {
           this.error.set(err.error?.detail || 'Failed to fetch jobs');
@@ -348,7 +364,7 @@ export class IngestionStore {
       .subscribe({
         next: (res) => {
           this.revalidating.set(false);
-          this.loadJobs(false); // reflect the immediate (visible-page) closures
+          this.loadJobs(); // reflect the immediate (visible-page) closures
           this.revalidateNotice.set(
             `Closed ${res.closed} job(s) on this page. Now scanning the rest of your jobs in the background…`,
           );
@@ -392,7 +408,7 @@ export class IngestionStore {
           if (status === null) return;
           if (status.closed !== lastClosed) {
             lastClosed = status.closed;
-            this.loadJobs(false);
+            this.loadJobs();
           }
           this.revalidateNotice.set(
             status.sweeping
@@ -440,7 +456,7 @@ export class IngestionStore {
           );
           this.scanErrors.set(res.errors);
           this.scanning.set(false);
-          this.loadJobs();
+          this.loadThenScore();
         },
         error: (err: HttpErrorResponse) => {
           this.scanSummary.set(err.error?.detail || 'Scan failed.');
@@ -457,13 +473,13 @@ export class IngestionStore {
 
   goToPage(newPage: number): void {
     this.page.set(newPage);
-    this.loadJobs(false); // pagination — scores unchanged, defer LLM rescore
+    this.loadJobs();
   }
 
   setPageSize(newSize: number): void {
     this.pageSize.set(newSize);
     this.page.set(1);
-    this.loadJobs(false); // pagination — scores unchanged, defer LLM rescore
+    this.loadJobs();
   }
 
   setIncludeClosed(include: boolean): void {
@@ -480,7 +496,7 @@ export class IngestionStore {
 
   applySort(): void {
     this.page.set(1);
-    this.loadJobs(false); // reorder only — scores unchanged, defer LLM rescore
+    this.loadJobs();
   }
 
   setSelectedCategories(categories: string[]): void {

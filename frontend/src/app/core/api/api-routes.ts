@@ -125,6 +125,8 @@ export const API_ROUTES = {
     stories: defineRoute('/interview/stories'),
     story: defineRoute('/interview/stories/:id'),
     prepare: defineRoute('/interview/prepare', 'llm'),
+    pitchReview: defineRoute('/interview/pitch/review', 'llm'),
+    pitchAnswer: defineRoute('/interview/pitch/answer', 'llm'),
   },
   matching: {
     analyze: defineRoute('/matching/analyze', 'llm'),

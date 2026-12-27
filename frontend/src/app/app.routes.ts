@@ -186,6 +186,10 @@ export const routes: Routes = [
           import('./pages/interview/interview.component').then((m) => m.InterviewComponent),
       },
       {
+        path: 'pitch',
+        loadComponent: () => import('./pages/pitch/pitch.component').then((m) => m.PitchComponent),
+      },
+      {
         path: 'admin/llm-settings',
         canActivate: [adminGuard],
         loadComponent: () =>

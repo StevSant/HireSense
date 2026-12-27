@@ -28,6 +28,10 @@ class PromptBoundary:
     def untrusted_email_content(cls, text: str, *, max_chars: int | None = None) -> str:
         return cls._untrusted_block(UntrustedContentLabel.EMAIL, text, max_chars=max_chars)
 
+    @classmethod
+    def untrusted_transcript_content(cls, text: str, *, max_chars: int | None = None) -> str:
+        return cls._untrusted_block(UntrustedContentLabel.TRANSCRIPT, text, max_chars=max_chars)
+
     @staticmethod
     def untrusted_content_instruction() -> str:
         return (

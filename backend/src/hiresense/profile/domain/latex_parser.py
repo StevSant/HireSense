@@ -133,6 +133,10 @@ class LaTeXParser:
         # Row separators
         text = text.replace("\\\\", "\n")
 
+        # Clean up ampersands (tabular column separators that weren't in a tabular).
+        # Must run before unescaping: a literal \\& is text, not a separator.
+        text = re.sub(r"\s*(?<!\\)&\s*", " — ", text)
+
         # Escaped special characters
         text = text.replace("\\&", "&")
         text = text.replace("\\%", "%")
@@ -143,9 +147,6 @@ class LaTeXParser:
 
         # Remove remaining unknown commands (e.g., \centering, \raggedright)
         text = re.sub(r"\\[a-zA-Z]+\*?(?:\{[^}]*\})*", "", text)
-
-        # Clean up ampersands (tabular column separators that weren't in a tabular)
-        text = re.sub(r"\s*&\s*", " — ", text)
 
         # Clean up whitespace
         text = re.sub(r"[ \t]+", " ", text)

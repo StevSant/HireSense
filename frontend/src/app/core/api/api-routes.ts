@@ -92,6 +92,7 @@ export const API_ROUTES = {
   },
   coverLetterTemplates: {
     root: defineRoute('/cover-letter-templates'),
+    importFile: defineRoute('/cover-letter-templates/import'),
     byId: defineRoute('/cover-letter-templates/:id'),
   },
   inbox: {

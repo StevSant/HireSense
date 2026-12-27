@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid as uuid_mod
 from datetime import datetime
 
-from sqlalchemy import DateTime, Index, String, Text, Uuid, func
+from sqlalchemy import Boolean, DateTime, Index, String, Text, Uuid, false, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from hiresense.shared.infrastructure.database import Base
@@ -20,6 +20,9 @@ class CoverLetterTemplateOrm(Base):
     opening: Mapped[str] = mapped_column(Text, default="")
     body: Mapped[str] = mapped_column(Text, default="")
     signature: Mapped[str] = mapped_column(Text, default="")
+    is_default: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=false(), nullable=False
+    )
     created_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )

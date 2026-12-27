@@ -316,6 +316,10 @@ def create_app() -> FastAPI:
     app.include_router(interview_router)
     app.include_router(pitch_router)
 
+    # --- Cover letter templates ---
+    app.state.cover_letter_templates = build_cover_letter_templates(infra)
+    app.include_router(cover_letter_templates_router)
+
     # --- Applications (depends on most of the above) ---
     app.state.applications_provider = build_applications(
         infra,
@@ -330,12 +334,9 @@ def create_app() -> FastAPI:
         if portfolio is not None
         else None,
         claim_service=claims.service,
+        cover_letter_templates=app.state.cover_letter_templates.get_service(),
     )
     app.include_router(applications_router)
-
-    # --- Cover letter templates ---
-    app.state.cover_letter_templates = build_cover_letter_templates(infra)
-    app.include_router(cover_letter_templates_router)
 
     # --- Research ---
     research = build_research(infra, tracked)

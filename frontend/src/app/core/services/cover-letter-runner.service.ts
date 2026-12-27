@@ -1,5 +1,7 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { Subject } from 'rxjs';
+import { CoverLetterTemplateChoice } from '@core/contracts/cover-letter-template-choice.model';
+import { GenerateCoverLetterPayload } from '@core/contracts/generate-cover-letter.model';
 import { CoverLetterTone } from '@core/contracts/cover-letter-tone.model';
 import { ApplicationsService } from './applications.service';
 import { mapLlmError } from './llm-error.util';
@@ -25,11 +27,19 @@ export class CoverLetterRunnerService {
     return this.runningId() === applicationId;
   }
 
-  run(applicationId: string, cvLanguage: 'en' | 'es', tone: CoverLetterTone): void {
+  run(
+    applicationId: string,
+    cvLanguage: 'en' | 'es',
+    tone: CoverLetterTone,
+    template: CoverLetterTemplateChoice = 'default',
+  ): void {
     if (this.runningId() === applicationId) return;
     this.runningId.set(applicationId);
     this.lastError.set('');
-    this.service.generateCoverLetter(applicationId, { cv_language: cvLanguage, tone }).subscribe({
+    const payload: GenerateCoverLetterPayload = { cv_language: cvLanguage, tone };
+    if (template === 'none') payload.use_template = false;
+    else if (template !== 'default') payload.template_id = template;
+    this.service.generateCoverLetter(applicationId, payload).subscribe({
       next: () => {
         this.runningId.set(null);
         this.completed$.next(applicationId);

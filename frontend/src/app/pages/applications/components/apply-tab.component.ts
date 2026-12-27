@@ -1,10 +1,22 @@
-import { Component, DestroyRef, computed, inject, input, output, signal } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  OnInit,
+  computed,
+  inject,
+  input,
+  output,
+  signal,
+} from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ApplicationsService } from '../../../core/services/applications.service';
 import { CoverLetterRunnerService } from '../../../core/services/cover-letter-runner.service';
+import { CoverLetterTemplatesService } from '../../../core/services/cover-letter-templates.service';
 import { openExternalUrl } from '../../../core/utils/open-external-url';
 import { ApplicationAggregate } from '@core/contracts/application-aggregate.model';
+import { CoverLetterTemplate } from '@core/contracts/cover-letter-template.model';
+import { CoverLetterTemplateChoice } from '@core/contracts/cover-letter-template-choice.model';
 import { CoverLetterTone } from '@core/contracts/cover-letter-tone.model';
 import { environment } from '../../../../environments/environment';
 
@@ -15,9 +27,10 @@ import { environment } from '../../../../environments/environment';
   templateUrl: './apply-tab.component.html',
   styleUrl: './apply-tab.component.scss',
 })
-export class ApplyTabComponent {
+export class ApplyTabComponent implements OnInit {
   private service = inject(ApplicationsService);
   private runner = inject(CoverLetterRunnerService);
+  private templatesService = inject(CoverLetterTemplatesService);
   private readonly destroyRef = inject(DestroyRef);
 
   aggregate = input.required<ApplicationAggregate>();
@@ -25,6 +38,12 @@ export class ApplyTabComponent {
 
   cvLanguage = signal<'en' | 'es'>('en');
   tone = signal<CoverLetterTone>('professional');
+  template = signal<CoverLetterTemplateChoice>('default');
+  private templates = signal<CoverLetterTemplate[]>([]);
+  languageTemplates = computed(() =>
+    this.templates().filter((t) => t.language === this.cvLanguage()),
+  );
+  defaultTemplate = computed(() => this.languageTemplates().find((t) => t.is_default));
   marking = signal(false);
   copyFlash = signal(false);
   error = signal('');
@@ -42,9 +61,21 @@ export class ApplyTabComponent {
   downloadingLetter = signal(false);
   downloadingBundle = signal(false);
 
+  ngOnInit(): void {
+    // The picker is optional: if the list fails to load, generating still works
+    // and the backend applies the default template.
+    this.templatesService
+      .list()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (templates) => this.templates.set(templates),
+        error: () => this.templates.set([]),
+      });
+  }
+
   generate(): void {
     this.error.set('');
-    this.runner.run(this.aggregate().id, this.cvLanguage(), this.tone());
+    this.runner.run(this.aggregate().id, this.cvLanguage(), this.tone(), this.template());
   }
 
   async copyLetter(): Promise<void> {
@@ -162,6 +193,11 @@ export class ApplyTabComponent {
 
   onLangChange(ev: Event): void {
     this.cvLanguage.set((ev.target as HTMLSelectElement).value as 'en' | 'es');
+    this.template.set('default');
+  }
+
+  onTemplateChange(ev: Event): void {
+    this.template.set((ev.target as HTMLSelectElement).value);
   }
 
   onToneChange(ev: Event): void {

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from pydantic import BaseModel, Field
 
+from hiresense.profile.domain.career_level import CareerLevel
 from hiresense.profile.domain.screening_answer import ScreeningAnswer
 from hiresense.profile.domain.work_authorization import WorkAuthorizationStatus
 
@@ -23,6 +24,8 @@ class ApplyProfile(BaseModel):
     requires_visa_sponsorship: bool | None = None
     desired_salary: str | None = None
     years_of_experience: int | None = None
+    career_level: CareerLevel | None = None
+    expected_graduation: str | None = None
     willing_to_relocate: bool | None = None
     start_availability: str | None = None
     screening_answers: list[ScreeningAnswer] = Field(default_factory=list)

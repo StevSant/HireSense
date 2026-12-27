@@ -1,6 +1,7 @@
 import pytest
 
 from hiresense.ingestion.api.job_feed_service import _gather_profile
+from hiresense.profile.domain import ApplyProfile, CareerLevel
 
 
 class _FakeProfileService:
@@ -33,3 +34,16 @@ async def test_gather_profile_appends_portfolio_enrichment() -> None:
     assert skills == ["python", "angular", "supabase"]
     assert summary.endswith("Portfolio projects:\n- HireSense [python]")
     assert "CV summary text" in summary
+
+
+@pytest.mark.asyncio
+async def test_gather_profile_puts_declared_career_facts_first() -> None:
+    class _DeclaredProfileService:
+        async def list_profiles(self):
+            profiles = await _FakeProfileService().list_profiles()
+            profiles[0].apply_profile = ApplyProfile(career_level=CareerLevel.JUNIOR)
+            return [*profiles, *profiles]
+
+    _, summary = await _gather_profile(_DeclaredProfileService())
+
+    assert summary == "Career level: junior\nCV summary text\nCV summary text"

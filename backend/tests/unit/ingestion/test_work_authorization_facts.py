@@ -87,3 +87,38 @@ def test_extraction_only_returns_explicit_work_authorization_facts(
 
     assert facts.requires_existing_work_authorization is requires_existing_authorization
     assert facts.visa_sponsorship_available is sponsorship_available
+
+
+@pytest.mark.parametrize(
+    ("description", "sponsorship_available"),
+    [
+        # Real wording from live postings that used to be misread.
+        (
+            "<p><strong>Visa sponsorship:</strong> We do sponsor visas! However, we aren&#39;t "
+            "able to successfully sponsor visas for every role and every candidate.</p>",
+            True,
+        ),
+        ("We are able to offer visa sponsorship for this role.", True),
+        ("Limited immigration sponsorship may be available.", True),
+        ("We will sponsor your H-1B.", True),
+        (
+            "authorization to receive technology controlled under these U.S. export laws "
+            "without sponsorship for an export license.",
+            None,
+        ),
+        ("Employer will not sponsor applicants for employment visa status.", False),
+        ("Work authorization: We do not sponsor visas for Fellows.", False),
+        ("We are unable to provide visa sponsorship at this time.", False),
+        ("We don\u2019t offer visa sponsorship.", False),
+        # Sponsorship that has nothing to do with immigration.
+        ("You will serve as executive sponsor and gain sponsorship from leaders.", None),
+        ("We sponsor the coursework and exams.", None),
+        ("UK SC clearance eligibility required; we sponsor clearance applications.", None),
+    ],
+)
+def test_reads_real_sponsorship_wording(
+    description: str, sponsorship_available: bool | None
+) -> None:
+    facts = extract_work_authorization_facts(description)
+
+    assert facts.visa_sponsorship_available is sponsorship_available

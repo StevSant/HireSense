@@ -20,12 +20,16 @@ import { environment } from '../../../../../environments/environment';
 type TriState = '' | 'yes' | 'no';
 type WorkAuthorizationStatus = 'authorized' | 'requires_sponsorship' | 'unknown';
 
+type CareerLevel = NonNullable<ApplyProfile['career_level']>;
+
 interface ApplyProfileFormState {
   preferred_name: string;
   work_authorization: string;
   work_authorization_status: WorkAuthorizationStatus;
   desired_salary: string;
   years_of_experience: string;
+  career_level: CareerLevel | '';
+  expected_graduation: string;
   willing_to_relocate: TriState;
   start_availability: string;
   screening_answers: ScreeningAnswer[];
@@ -64,6 +68,8 @@ function snapshot(profile: CandidateProfile): ApplyProfileFormState {
     work_authorization_status: authorizationStatus(ap),
     desired_salary: ap?.desired_salary ?? '',
     years_of_experience: ap?.years_of_experience != null ? String(ap.years_of_experience) : '',
+    career_level: ap?.career_level ?? '',
+    expected_graduation: ap?.expected_graduation ?? '',
     willing_to_relocate: triFromBool(ap?.willing_to_relocate),
     start_availability: ap?.start_availability ?? '',
     screening_answers: (ap?.screening_answers ?? []).map((a) => ({ ...a })),
@@ -112,6 +118,8 @@ export class ApplyProfileCardComponent {
       work_authorization_status: 'unknown',
       desired_salary: '',
       years_of_experience: '',
+      career_level: '',
+      expected_graduation: '',
       willing_to_relocate: '',
       start_availability: '',
       screening_answers: [],
@@ -159,6 +167,8 @@ export class ApplyProfileCardComponent {
       requires_visa_sponsorship: sponsorshipRequirement(state.work_authorization_status),
       desired_salary: state.desired_salary.trim() || null,
       years_of_experience: Number.isNaN(parsedYears) ? null : parsedYears,
+      career_level: state.career_level || null,
+      expected_graduation: state.expected_graduation.trim() || null,
       willing_to_relocate: boolFromTri(state.willing_to_relocate),
       start_availability: state.start_availability.trim() || null,
       screening_answers: state.screening_answers

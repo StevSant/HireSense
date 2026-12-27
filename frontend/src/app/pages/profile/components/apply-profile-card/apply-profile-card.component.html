@@ -62,6 +62,37 @@
   </div>
 
   <div class="apply-field">
+    <label for="ap-level">Level you are applying at</label>
+    <select
+      id="ap-level"
+      aria-describedby="ap-level-hint"
+      [ngModel]="form().career_level"
+      (ngModelChange)="set('career_level', $event)"
+    >
+      <option value="">Work it out from my CV</option>
+      <option value="intern">Intern</option>
+      <option value="junior">Junior</option>
+      <option value="mid">Mid-level</option>
+      <option value="senior">Senior</option>
+      <option value="lead">Lead</option>
+    </select>
+    <p id="ap-level-hint" class="apply-profile-hint">
+      Match scores use this instead of guessing from past job titles.
+    </p>
+  </div>
+
+  <div class="apply-field">
+    <label for="ap-graduation">Expected graduation</label>
+    <input
+      id="ap-graduation"
+      type="text"
+      placeholder="e.g. September 2027"
+      [ngModel]="form().expected_graduation"
+      (ngModelChange)="set('expected_graduation', $event)"
+    />
+  </div>
+
+  <div class="apply-field">
     <label for="ap-relocate">Willing to relocate?</label>
     <select
       id="ap-relocate"

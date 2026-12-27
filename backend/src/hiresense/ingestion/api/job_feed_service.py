@@ -29,7 +29,7 @@ from hiresense.matching.domain.deep_analysis_service import DeepAnalysisService
 from hiresense.network.domain import normalize_company
 from hiresense.network.ports import ContactsRepositoryPort
 from hiresense.portfolio.domain import PortfolioEnrichmentService
-from hiresense.profile.domain import ProfileService
+from hiresense.profile.domain import ProfileService, render_career_facts
 from hiresense.shared.kernel import build_skill_set
 
 _ALLOWED_SORTS = frozenset(
@@ -52,7 +52,12 @@ async def _gather_profile(
     """
     candidate_skills: list[str] = []
     summary_parts: list[str] = []
-    for profile in await profile_service.list_profiles():
+    for index, profile in enumerate(await profile_service.list_profiles()):
+        # Declared facts go first: they outrank whatever the CV text implies and
+        # must survive the scorers' summary truncation. The answer bank is shared
+        # by every language variant, so the newest profile is enough.
+        if index == 0 and (facts := render_career_facts(getattr(profile, "apply_profile", None))):
+            summary_parts.append(facts)
         candidate_skills.extend(profile.skills)
         for section in profile.sections:
             summary_parts.append(section.content)

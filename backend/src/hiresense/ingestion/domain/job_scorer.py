@@ -2,7 +2,14 @@ from __future__ import annotations
 
 import re
 
+from hiresense.ingestion.domain.job_signals import (
+    known_skills,
+    read_job_signals,
+    skill_demand_score,
+)
+from hiresense.ingestion.domain.level_gap import levels_above
 from hiresense.ingestion.domain.models import NormalizedJob
+from hiresense.ingestion.domain.seniority import SeniorityLevel
 from hiresense.shared.kernel import build_skill_set
 
 # Each candidate-skill mention in a job's title/description adds this much to
@@ -22,6 +29,27 @@ _SKILL_DILUTION_CAP = 10
 # Call sites that read from Settings should pass explicit values instead.
 _DEFAULT_SKILL_WEIGHT = 0.4
 _DEFAULT_SEMANTIC_WEIGHT = 0.6
+
+
+# Three levels up is as out of reach as it gets for ranking purposes.
+_MAX_LEVEL_GAP = 3
+
+
+def apply_level_penalty(
+    score: float | None,
+    job: NormalizedJob,
+    candidate_level: SeniorityLevel,
+    penalty: float,
+) -> float | None:
+    """Lower a rough score for each level the role sits above the candidate.
+
+    ``penalty`` is the share lost per level. Nothing changes when either level
+    is unknown, so a profile without a clear level is ranked on fit alone.
+    """
+    if score is None or penalty <= 0 or candidate_level is SeniorityLevel.UNKNOWN:
+        return score
+    gap = min(levels_above(candidate_level, read_job_signals(job).level), _MAX_LEVEL_GAP)
+    return score * max(0.0, 1 - penalty * gap)
 
 
 def combine_fit_score(
@@ -98,17 +126,19 @@ def score_job_against_skills(
 ) -> float | None:
     """Lightweight skill-overlap score in [0.0, 1.0].
 
-    Prefers the job's structured `skills` field when populated. Falls back
-    to a whole-word scan of `title + description` for sources like HN and
-    portal scrapers that ship without parsed skills. Returns None when
-    neither signal yields any match — the frontend renders this as a
-    neutral '—' rather than a misleading 0%.
+    Prefers the job's structured `skills` field when populated. Most sources
+    ship without one; there the score is the share of the technologies named in
+    the posting that the candidate has. A profile with no recognized technology
+    (another profession) falls back to counting mentions of its own skills, and
+    then returns None when nothing matches, which the frontend renders as '—'.
     """
     required = [s.lower() for s in job.skills if s]
     if required:
         matched = sum(1 for s in required if s in candidate_skills)
         denom = min(len(required), _SKILL_DILUTION_CAP)
         return min(matched / denom, 1.0)
+    if known := known_skills(candidate_skills):
+        return skill_demand_score(read_job_signals(job), known)
     return _text_mention_score(f"{job.title}\n{job.description}", candidate_skills)
 
 

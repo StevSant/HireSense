@@ -2,7 +2,8 @@ from __future__ import annotations
 
 import re
 
-_PARENTHETICAL_RE = re.compile(r"\([^)]*\)")
+# The closing one is optional: splitting a CV line on commas leaves "AWS (EC2".
+_PARENTHETICAL_RE = re.compile(r"\([^)]*(?:\)|$)")
 _WHITESPACE_RE = re.compile(r"\s+")
 # Punctuation we trim from the ends of a token, but never from the middle
 # (so "node.js" and "c++" keep their internal characters). A dot is only trimmed

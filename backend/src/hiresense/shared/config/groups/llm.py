@@ -52,8 +52,11 @@ class LLMSettings(BaseSettings):
     # Jobs scored per quick-scorer LLM call (the page is scored in one batched
     # request). Defaults to the listing page size.
     match_quick_batch_size: int = 20
-    # Per-job description truncation (chars) inside the batched quick prompt.
-    match_quick_job_char_limit: int = 1500
+    # Per-job posting excerpt (chars) inside the batched quick prompt. The excerpt
+    # keeps the requirements even when the posting opens with company text.
+    match_quick_job_char_limit: int = 3500
+    # Candidate CV text (chars) in the quick prompt; fits one full CV.
+    match_quick_summary_char_limit: int = 9000
     # Max concurrent quick-scorer LLM chunk calls per request. Bounds fan-out
     # so a large rescore (many cache misses split into batch_size chunks)
     # can't fire one request per chunk all at once and trip the provider's

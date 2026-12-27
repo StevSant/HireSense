@@ -46,4 +46,5 @@ async def test_gather_profile_puts_declared_career_facts_first() -> None:
 
     _, summary = await _gather_profile(_DeclaredProfileService())
 
-    assert summary == "Career level: junior\nCV summary text\nCV summary text"
+    # The second variant is a translation of the same CV, so its text is not repeated.
+    assert summary == "Career level: junior\nCV summary text"

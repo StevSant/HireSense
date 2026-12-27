@@ -39,11 +39,11 @@ def test_settings_has_prerank_weight_semantic_default_0_6(monkeypatch: pytest.Mo
     assert abs(settings.prerank_weight_semantic - 0.6) < 1e-9
 
 
-def test_settings_has_prerank_top_k_cap_default_2000(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Settings must expose prerank_top_k_cap with default 2000."""
+def test_settings_has_prerank_top_k_cap_default_20000(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Settings must expose prerank_top_k_cap with default 20000."""
     settings = _make_settings(monkeypatch)
     assert hasattr(settings, "prerank_top_k_cap")
-    assert settings.prerank_top_k_cap == 2000
+    assert settings.prerank_top_k_cap == 20000
 
 
 def test_prerank_weights_are_distinct_from_matching_weights(

@@ -482,6 +482,7 @@ def build_ingestion(
         top_k_cap=s.prerank_top_k_cap,
         skill_weight=s.prerank_weight_skill,
         semantic_weight=s.prerank_weight_semantic,
+        level_penalty=s.prerank_level_penalty,
         preference=preference_query,
         profile_cache_size=s.semantic_profile_cache_size,
     )
@@ -492,6 +493,7 @@ def build_ingestion(
         cache_repo=match_cache_repo,
         batch_size=s.match_quick_batch_size,
         job_char_limit=s.match_quick_job_char_limit,
+        summary_char_limit=s.match_quick_summary_char_limit,
         concurrency=s.match_quick_concurrency,
     )
     deep_analysis = DeepAnalysisService(

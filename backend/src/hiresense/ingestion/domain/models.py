@@ -105,6 +105,12 @@ class NormalizedJob(BaseModel):
     verdict: str | None = None
     reasons: list[str] = Field(default_factory=list)
     dealbreakers: list[str] = Field(default_factory=list)
+    # Transient: new H-1B approvals on public record for this employer, filled in
+    # per request when an employer data file is configured. None means unknown.
+    employer_h1b_approvals: int | None = None
+    # Transient: set only for the "Move to US" view (see with_relocation_fit).
+    relocation_score: float | None = None
+    relocation_reasons: list[str] = Field(default_factory=list)
 
     @computed_field  # type: ignore[prop-decorator]
     @property
@@ -121,6 +127,10 @@ class NormalizedJob(BaseModel):
             remote_modality=self.remote_modality,
             countries=self.countries,
             location=self.location,
+            # Title only: descriptions mention interns in passing far too often to
+            # promise a US internship on their word.
+            opportunity_type=classify_opportunity_type(self.employment_type, self.title).value,
+            employer_h1b_approvals=self.employer_h1b_approvals,
         )
 
     # Apply-access is a property of the *board*, not of the posting, so it is

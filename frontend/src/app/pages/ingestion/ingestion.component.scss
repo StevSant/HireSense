@@ -646,3 +646,11 @@ tr.closed {
   color: #5b21b6;
   white-space: nowrap;
 }
+
+.relocation-reasons {
+  display: block;
+  margin-top: 0.25rem;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  white-space: normal;
+}

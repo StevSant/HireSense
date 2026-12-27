@@ -10,6 +10,11 @@ from __future__ import annotations
 
 import enum
 
+from hiresense.ingestion.domain.job_geography import (
+    is_us_location,
+    names_latin_america,
+    names_no_place,
+)
 from hiresense.ingestion.domain.seniority import SeniorityLevel, detect_seniority
 
 
@@ -28,6 +33,12 @@ class InternationalPathway(str, enum.Enum):
     INTERNATIONAL = "international"
     VISA_SPONSORSHIP = "visa_sponsorship"
     WORLDWIDE_REMOTE = "worldwide_remote"
+    REMOTE_LATAM = "remote_latam"
+    # Any of the three US routes below.
+    US_MOVE = "us_move"
+    US_VISA_SPONSORSHIP = "us_visa_sponsorship"
+    US_INTERNSHIP = "us_internship"
+    US_PAST_SPONSOR = "us_past_sponsor"
 
 
 _KNOWN_EMPLOYMENT_TYPES = {
@@ -63,13 +74,10 @@ def is_worldwide_remote(
     countries: list[str] | None,
     location: str = "",
 ) -> bool:
-    """Recognize remote roles without an explicit country restriction."""
-    if remote_modality == "remote" and not countries:
-        return True
-    haystack = (location or "").lower()
-    return remote_modality == "remote" and any(
-        marker in haystack for marker in ("worldwide", "anywhere", "global")
-    )
+    """Recognize remote roles that name no country, in the list or the location."""
+    if remote_modality != "remote":
+        return False
+    return names_no_place(location or "") and (not countries or bool((location or "").strip()))
 
 
 def international_pathways(
@@ -78,13 +86,35 @@ def international_pathways(
     remote_modality: str | None,
     countries: list[str] | None,
     location: str = "",
+    opportunity_type: str | None = None,
+    employer_h1b_approvals: int | None = None,
 ) -> list[str]:
-    """Return explicit international routes supported by the posting."""
+    """Return the routes abroad this posting's own facts support.
+
+    The US internship and past-sponsor routes are leads to ask about, not
+    offers, so they do not add the general ``international`` label. Neither is
+    shown when the posting says it will not sponsor.
+    """
     pathways: list[str] = []
+    in_us = is_us_location(location or "", countries)
+    worldwide = is_worldwide_remote(remote_modality, countries, location)
     if visa_sponsorship_available is True:
         pathways.append(InternationalPathway.VISA_SPONSORSHIP.value)
-    if is_worldwide_remote(remote_modality, countries, location):
+        if in_us:
+            pathways.append(InternationalPathway.US_VISA_SPONSORSHIP.value)
+    if worldwide:
         pathways.append(InternationalPathway.WORLDWIDE_REMOTE.value)
+    if remote_modality in (None, "remote") and (
+        worldwide or names_latin_america(location or "", countries)
+    ):
+        pathways.append(InternationalPathway.REMOTE_LATAM.value)
     if pathways:
         pathways.insert(0, InternationalPathway.INTERNATIONAL.value)
+    if in_us and visa_sponsorship_available is not False:
+        if opportunity_type == OpportunityType.INTERNSHIP.value:
+            pathways.append(InternationalPathway.US_INTERNSHIP.value)
+        if employer_h1b_approvals:
+            pathways.append(InternationalPathway.US_PAST_SPONSOR.value)
+    if any(route.startswith("us_") for route in pathways):
+        pathways.append(InternationalPathway.US_MOVE.value)
     return pathways

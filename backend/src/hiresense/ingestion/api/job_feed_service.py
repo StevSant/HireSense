@@ -4,6 +4,7 @@ import asyncio
 from datetime import datetime
 from typing import Any, Literal
 
+from hiresense.ingestion.domain.candidate_level import infer_candidate_level
 from hiresense.ingestion.domain.cross_source_deduplicator import consolidate_cross_source_jobs
 from hiresense.ingestion.domain.job_filter import (
     JobQueryParams,
@@ -19,10 +20,12 @@ from hiresense.ingestion.domain.opportunity import InternationalPathway, Opportu
 from hiresense.ingestion.domain.portal_scanner import PortalScanner
 from hiresense.ingestion.domain.quick_match_result import QuickMatchResult
 from hiresense.ingestion.domain.quick_scoring_service import QuickScoringService
+from hiresense.ingestion.domain.relocation_fit import with_relocation_fit
 from hiresense.ingestion.domain.score_change_filter import changed_score_updates
 from hiresense.ingestion.domain.semantic_pre_ranker import SemanticPreRanker
 from hiresense.ingestion.domain.semantic_scoring_service import SemanticScoringService
 from hiresense.ingestion.domain.seniority import SeniorityLevel
+from hiresense.ingestion.ports.h1b_employer_index import H1bEmployerIndexPort
 from hiresense.ingestion.ports.jobs_repository import ScoreUpdate
 from hiresense.matching.domain.deep_analysis_result import DeepAnalysisResult
 from hiresense.matching.domain.deep_analysis_service import DeepAnalysisService
@@ -145,6 +148,7 @@ class JobFeedService:
         network_repo: ContactsRepositoryPort | None,
         deep_analysis: DeepAnalysisService | None,
         settings: Any | None,
+        h1b_index: H1bEmployerIndexPort | None = None,
     ) -> None:
         self._job_query = job_query
         self._scanner = scanner
@@ -156,6 +160,7 @@ class JobFeedService:
         self._network_repo = network_repo
         self._deep_analysis = deep_analysis
         self._settings = settings
+        self._h1b_index = h1b_index
 
     async def list_jobs(
         self,
@@ -248,6 +253,15 @@ class JobFeedService:
         effective_sort = sort or "match_desc"
         if effective_sort not in _ALLOWED_SORTS:
             effective_sort = "match_desc"
+        # A US route means moving there, so "jobs I can take from my country"
+        # would only empty the list.
+        if international_pathway is not None and international_pathway.value.startswith("us_"):
+            strict_location = False
+        moving_to_us = international_pathway == InternationalPathway.US_MOVE
+        # The best-first order in that view is by chance of moving, not match alone.
+        display_sort = (
+            "relocation_desc" if moving_to_us and effective_sort == "match_desc" else effective_sort
+        )
 
         # Pre-compute skill-overlap per job (cheap) and fold in any *persisted*
         # semantic score so the sort key matches the displayed value. Keep the
@@ -417,7 +431,7 @@ class JobFeedService:
             date_to=date_to,
             user_location=user_location,
             strict_location=strict_location,
-            sort=effective_sort,
+            sort=display_sort,
             min_score=min_score,
             seniority_levels=seniority,
             max_years_experience=max_years_experience,
@@ -427,6 +441,9 @@ class JobFeedService:
             opportunity_type=opportunity_type,
             international_pathway=international_pathway,
         )
+        all_jobs = [self._with_h1b_record(job) for job in all_jobs]
+        if moving_to_us:
+            all_jobs = self._with_relocation_fit(all_jobs, candidate_summary)
         result = filter_and_paginate(all_jobs, params)
 
         # Semantic scoring is bounded to the visible page so the first request
@@ -472,7 +489,9 @@ class JobFeedService:
             # Only match-field sorts depend on post-pagination scores; every other
             # field's order from filter_and_paginate is already final.
             if effective_sort.startswith("match_"):
-                result.jobs = sort_jobs(result.jobs, effective_sort)
+                if moving_to_us:
+                    result.jobs = self._with_relocation_fit(result.jobs, candidate_summary)
+                result.jobs = sort_jobs(result.jobs, display_sort)
 
         # Tier-1 LLM quick scoring of the visible page (cheap model, one batched
         # call, cached per (job_id, profile_hash)). Runs *after* pagination so the
@@ -495,7 +514,9 @@ class JobFeedService:
             if quick_results:
                 result.jobs = [_apply_quick(j, quick_results.get(j.id)) for j in result.jobs]
                 if effective_sort.startswith("match_"):
-                    result.jobs = sort_jobs(result.jobs, effective_sort)
+                    if moving_to_us:
+                        result.jobs = self._with_relocation_fit(result.jobs, candidate_summary)
+                    result.jobs = sort_jobs(result.jobs, display_sort)
 
         # Semantic and quick scoring can update a visible job after the first
         # membership gate. Apply the same floor once more so a newly computed
@@ -522,6 +543,22 @@ class JobFeedService:
 
         return result
 
+    def _with_relocation_fit(
+        self, jobs: list[NormalizedJob], candidate_summary: str
+    ) -> list[NormalizedJob]:
+        level = infer_candidate_level(candidate_summary)
+        target = self._settings.relocation_salary_target_usd if self._settings is not None else 0
+        return [with_relocation_fit(job, target, level) for job in jobs]
+
+    def _with_h1b_record(self, job: NormalizedJob) -> NormalizedJob:
+        """Attach the employer's public H-1B record, when one is known."""
+        if self._h1b_index is None:
+            return job
+        approvals = self._h1b_index.approvals_for(job.company)
+        if approvals is None:
+            return job
+        return job.model_copy(update={"employer_h1b_approvals": approvals})
+
     async def get_job(self, job_id: str) -> NormalizedJob | None:
         """One job, with the cached Tier-1 quick score overlaid.
 
@@ -531,7 +568,10 @@ class JobFeedService:
         (`llm_on_miss=False`) — no LLM call.
         """
         job = await self._find_job(job_id)
-        if job is None or self._quick_scoring is None:
+        if job is None:
+            return None
+        job = self._with_h1b_record(job)
+        if self._quick_scoring is None:
             return job
         candidate_skills, candidate_summary = await _gather_profile(
             self._profile_service, self._portfolio_enrichment

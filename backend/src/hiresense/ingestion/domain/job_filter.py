@@ -12,7 +12,6 @@ from hiresense.ingestion.domain.opportunity import (
     InternationalPathway,
     OpportunityType,
     classify_opportunity_type,
-    international_pathways,
 )
 from hiresense.ingestion.domain.seniority import (
     SeniorityLevel,
@@ -149,15 +148,7 @@ def filter_and_paginate(
 
     if params.international_pathway:
         filtered = [
-            j
-            for j in filtered
-            if params.international_pathway.value
-            in international_pathways(
-                visa_sponsorship_available=j.visa_sponsorship_available,
-                remote_modality=j.remote_modality,
-                countries=j.countries,
-                location=j.location,
-            )
+            j for j in filtered if params.international_pathway.value in j.international_pathways
         ]
 
     if params.max_age_days is not None and params.max_age_days > 0:

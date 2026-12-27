@@ -13,10 +13,11 @@ their projects well enough to win it.
 | `us_visa_sponsorship` | US role whose posting mentions visa sponsorship |
 | `us_internship` | US internship (by title) that does not refuse sponsorship. A lead to ask about J-1, not an offer |
 | `us_past_sponsor` | US role at an employer with new H-1B approvals on record that does not refuse sponsorship |
-| `us_move` | Any of the three US routes, ranked by chance of moving |
+| `us_visa_not_required` | US role whose posting says US citizenship or a visa is not required. A lead to ask about relocating, not an offer |
+| `us_move` | Any of the four US routes, ranked by chance of moving |
 
-`us_move` ranks by stated sponsorship first, then past approvals, internship, salary
-target and match. Roles two or more levels above the candidate drop below reachable
+`us_move` ranks by stated sponsorship first, then no visa required, past approvals, internship, salary
+target and match. Roles one level above the candidate rank a little lower; two or more drop below reachable
 ones. Every rank carries its reasons. US routes ignore the "jobs I can take from my
 country" filter, which would otherwise empty them.
 

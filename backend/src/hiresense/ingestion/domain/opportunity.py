@@ -34,11 +34,12 @@ class InternationalPathway(str, enum.Enum):
     VISA_SPONSORSHIP = "visa_sponsorship"
     WORLDWIDE_REMOTE = "worldwide_remote"
     REMOTE_LATAM = "remote_latam"
-    # Any of the three US routes below.
+    # Any of the US routes below.
     US_MOVE = "us_move"
     US_VISA_SPONSORSHIP = "us_visa_sponsorship"
     US_INTERNSHIP = "us_internship"
     US_PAST_SPONSOR = "us_past_sponsor"
+    US_VISA_NOT_REQUIRED = "us_visa_not_required"
 
 
 _KNOWN_EMPLOYMENT_TYPES = {
@@ -88,12 +89,13 @@ def international_pathways(
     location: str = "",
     opportunity_type: str | None = None,
     employer_h1b_approvals: int | None = None,
+    requires_existing_work_authorization: bool | None = None,
 ) -> list[str]:
     """Return the routes abroad this posting's own facts support.
 
-    The US internship and past-sponsor routes are leads to ask about, not
-    offers, so they do not add the general ``international`` label. Neither is
-    shown when the posting says it will not sponsor.
+    The US internship, past-sponsor and visa-not-required routes are leads to ask
+    about, not offers, so they do not add the general ``international`` label. None
+    is shown when the posting says it will not sponsor.
     """
     pathways: list[str] = []
     in_us = is_us_location(location or "", countries)
@@ -115,6 +117,8 @@ def international_pathways(
             pathways.append(InternationalPathway.US_INTERNSHIP.value)
         if employer_h1b_approvals:
             pathways.append(InternationalPathway.US_PAST_SPONSOR.value)
+        if requires_existing_work_authorization is False:
+            pathways.append(InternationalPathway.US_VISA_NOT_REQUIRED.value)
     if any(route.startswith("us_") for route in pathways):
         pathways.append(InternationalPathway.US_MOVE.value)
     return pathways

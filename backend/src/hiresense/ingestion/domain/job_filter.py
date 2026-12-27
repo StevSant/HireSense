@@ -13,6 +13,7 @@ from hiresense.ingestion.domain.opportunity import (
     InternationalPathway,
     OpportunityType,
 )
+from hiresense.ingestion.domain.prior_application import PriorApplication
 from hiresense.ingestion.domain.seniority import (
     SeniorityLevel,
     extract_min_years,
@@ -72,6 +73,9 @@ class PaginatedResult(BaseModel):
     # Per-job count of imported LinkedIn connections at the job's company
     # (normalized match). Only jobs with at least one connection appear.
     connections_by_job: dict[str, int] = {}
+    # The candidate's latest application to the job's company (normalized match).
+    # Only jobs at a company already applied to appear.
+    prior_applications_by_job: dict[str, PriorApplication] = {}
 
 
 def meets_min_score(job: NormalizedJob, params: JobQueryParams) -> bool:

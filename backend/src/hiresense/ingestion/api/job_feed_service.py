@@ -5,6 +5,7 @@ import dataclasses
 from datetime import datetime
 from typing import Any, Literal
 
+from hiresense.ingestion.api.latest_application_by_company import latest_application_by_company
 from hiresense.ingestion.domain.candidate_level import infer_candidate_level
 from hiresense.ingestion.domain.cross_source_deduplicator import consolidate_cross_source_jobs
 from hiresense.ingestion.domain.job_filter import (
@@ -43,6 +44,7 @@ from hiresense.network.ports import ContactsRepositoryPort
 from hiresense.portfolio.domain import PortfolioEnrichmentService
 from hiresense.profile.domain import ProfileService, render_career_facts
 from hiresense.shared.kernel import build_skill_set
+from hiresense.tracking.domain import TrackingService
 
 _ALLOWED_SORTS = frozenset(
     f"{field}_{direction}"
@@ -164,6 +166,7 @@ class JobFeedService:
         deep_analysis: DeepAnalysisService | None,
         settings: Any | None,
         h1b_index: H1bEmployerIndexPort | None = None,
+        application_history: TrackingService | None = None,
     ) -> None:
         self._job_query = job_query
         self._scanner = scanner
@@ -176,6 +179,7 @@ class JobFeedService:
         self._deep_analysis = deep_analysis
         self._settings = settings
         self._h1b_index = h1b_index
+        self._application_history = application_history
 
     async def list_jobs(
         self,
@@ -569,6 +573,17 @@ class JobFeedService:
             )
             result.connections_by_job = {
                 job_id: counts[key] for job_id, key in company_key_by_job.items() if counts.get(key)
+            }
+
+        # "You applied here before" badge data, so a company that already said no
+        # (or is still deciding) is not mistaken for a fresh lead.
+        if self._application_history is not None and result.jobs:
+            applications = await asyncio.to_thread(self._application_history.list)
+            latest = latest_application_by_company(applications)
+            result.prior_applications_by_job = {
+                job.id: latest[key]
+                for job in result.jobs
+                if (key := normalize_company(job.company)) in latest
             }
 
         return result

@@ -1,11 +1,12 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Annotated
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
+from hiresense.shared.kernel import as_utc
 from hiresense.tracking.domain.models import ApplicationStatus, RemoteModality
 
 Title = Annotated[str, Field(max_length=255)]
@@ -45,6 +46,22 @@ class CreateApplicationRequest(ListingMetadataRequest):
     company: Company | None = None
     url: ApplicationUrl | None = None
     notes: str | None = None
+    # When the application was sent, for one made before it was tracked here.
+    applied_at: datetime | None = None
+
+    @field_validator("applied_at")
+    @classmethod
+    def validate_applied_at(cls, value: datetime | None) -> datetime | None:
+        applied_at = as_utc(value)
+        if applied_at is not None and applied_at > datetime.now(timezone.utc):
+            raise ValueError("must not be in the future")
+        return applied_at
+
+    @model_validator(mode="after")
+    def reject_applied_at_for_listed_jobs(self) -> CreateApplicationRequest:
+        if self.job_id is not None and self.applied_at is not None:
+            raise ValueError("applied_at is only supported without job_id")
+        return self
 
 
 class UpdateApplicationRequest(ListingMetadataRequest):

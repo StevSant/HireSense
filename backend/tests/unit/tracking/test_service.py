@@ -485,3 +485,14 @@ def test_remove_not_found() -> None:
     svc = make_service()
     with pytest.raises(ValueError, match="not found"):
         svc.remove(uuid_mod.uuid4())
+
+
+def test_track_job_with_an_applied_date_starts_as_applied() -> None:
+    service = TrackingService(FakeRepository(), FakeJobQuery(), FakeEventBus())
+    sent = datetime(2026, 8, 23, tzinfo=timezone.utc)
+
+    past = service.track_job(title="Dev", company="Acme", applied_at=sent)
+    saved = service.track_job(title="Dev", company="Acme")
+
+    assert (past.status, past.applied_at) == ("applied", sent)
+    assert (saved.status, saved.applied_at) == ("saved", None)

@@ -39,6 +39,7 @@ from hiresense.ingestion.domain.models import RawJobListing, SourceFetchMetadata
 from hiresense.ingestion.domain.opportunity import InternationalPathway, OpportunityType
 from hiresense.ingestion.domain.portal_config import load_portals_config
 from hiresense.ingestion.domain.portal_scanner import PortalScanner
+from hiresense.ingestion.domain.prior_application import PriorApplication
 from hiresense.ingestion.domain.quick_match_result import QuickMatchResult
 from hiresense.ingestion.domain.quick_match_verdict import QuickMatchVerdict
 from hiresense.ingestion.domain.score_change_filter import changed_score_updates
@@ -100,6 +101,7 @@ __all__ = [
     "JobListCriteria",
     "JobQueryParams",
     "PaginatedResult",
+    "PriorApplication",
     "PortalScanner",
     "QuickMatchResult",
     "QuickMatchVerdict",

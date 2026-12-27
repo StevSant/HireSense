@@ -6,6 +6,7 @@ from typing import Any, AsyncIterator
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import HumanMessage, SystemMessage
 
+from hiresense.shared.adapters.llm.message_text import message_text
 from hiresense.shared.ports.llm import LLMResult, LLMTimeoutError
 
 
@@ -58,7 +59,7 @@ class LangChainLLMAdapter:
         output_tokens = int(usage.get("output_tokens", 0))
         total_tokens = int(usage.get("total_tokens") or (input_tokens + output_tokens))
         return LLMResult(
-            content=response.content,
+            content=message_text(response.content),
             provider=self._provider,
             model=model or self._model_name,
             input_tokens=input_tokens,
@@ -81,8 +82,9 @@ class LangChainLLMAdapter:
     async def stream(self, prompt: str, *, system: str = "") -> AsyncIterator[str]:
         messages = self._messages(prompt, system)
         async for chunk in self._model.astream(messages):
-            if chunk.content:
-                yield chunk.content
+            text = message_text(chunk.content)
+            if text:
+                yield text
 
     def _messages(self, prompt: str, system: str) -> list[Any]:
         messages: list[Any] = []

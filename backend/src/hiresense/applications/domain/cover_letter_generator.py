@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from hiresense.shared.kernel import split_letter
 from hiresense.shared.kernel.prompt_boundary import PromptBoundary
 
 logger = logging.getLogger(__name__)
@@ -33,6 +34,30 @@ USER_PROMPT_TEMPLATE = (
     "Return only the cover letter body."
 )
 
+BASE_LETTER_PROMPT_TEMPLATE = (
+    "Personalize the candidate's own cover letter for the following job application.\n\n"
+    "Job Title: {title}\n"
+    "Company: {company}\n"
+    "Job Description:\n{description}\n\n"
+    "Candidate CV:\n{candidate_summary}\n\n"
+    "Candidate Skills: {candidate_skills}\n"
+    "Required Skills: {required_skills}\n"
+    "Strengths to emphasize (from match analysis): {pros}\n"
+    "Skills the candidate lacks (never claim them): {missing_skills}\n\n"
+    "<base_letter>\n{base_letter}\n</base_letter>\n\n"
+    "Constraints:\n"
+    "- Tone: {tone}\n"
+    "- Keep the candidate's voice, and keep most paragraphs with only light edits\n"
+    "- Rewrite the opening paragraph around a specific reason for applying to {company}\n"
+    "- Add one paragraph tying 1-2 concrete experiences from the CV to what this job needs\n"
+    "- Shorten or drop base paragraphs that repeat each other; 200-350 words in total\n"
+    "- State only facts found in the base letter or the CV; never invent experience, numbers "
+    "or knowledge of the company\n"
+    "- Write in the language of the base letter\n"
+    "- Plain text, no markdown, no headers, no greeting and no sign-off (both are added later)\n\n"
+    "Return only the cover letter body."
+)
+
 _PORTFOLIO_WEAVE_INSTRUCTION = (
     "Weave at most two of these projects into the middle paragraphs only where they "
     "genuinely match the job's needs; if a portfolio link is given above, include it "
@@ -57,11 +82,18 @@ class CoverLetterGenerator:
         missing_skills: list[str],
         tone: str = "professional",
         portfolio_section: str | None = None,
+        base_letter: str | None = None,
     ) -> str:
         if self._llm is None:
             raise RuntimeError("LLM not configured — cover letter generation unavailable")
 
-        prompt = USER_PROMPT_TEMPLATE.format(
+        letter_fields = {}
+        if base_letter:
+            letter_fields["base_letter"] = base_letter.replace("{company}", company).replace(
+                "{title}", title
+            )
+        template = BASE_LETTER_PROMPT_TEMPLATE if base_letter else USER_PROMPT_TEMPLATE
+        prompt = template.format(
             title=title,
             company=company,
             description=PromptBoundary.untrusted_job_content(description, max_chars=12000),
@@ -71,6 +103,7 @@ class CoverLetterGenerator:
             pros=", ".join(pros) or "(none)",
             missing_skills=", ".join(missing_skills) or "(none)",
             tone=tone,
+            **letter_fields,
         )
 
         if portfolio_section:
@@ -92,4 +125,5 @@ class CoverLetterGenerator:
         except Exception:
             logger.exception("Cover letter LLM call failed")
             raise
-        return response.strip()
+        # The PDF adds its own greeting and sign-off, so never store the model's.
+        return split_letter(response).body or response.strip()

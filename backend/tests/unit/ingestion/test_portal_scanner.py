@@ -490,3 +490,71 @@ async def test_scan_closes_portal_job_missing_after_threshold() -> None:
     await scanner.scan(ScanFilters())  # scan 3: job 2 missed -> 2 -> closed
     assert repo.get_by_id(gone_id).status == "closed"
     assert indexer.removed[-1] == [gone_id]
+
+
+@pytest.mark.asyncio
+async def test_scan_skips_a_malformed_posting_and_keeps_the_rest() -> None:
+    """One posting the job model rejects must not abort the scan."""
+
+    class BadDateNormalizer(FakeNormalizer):
+        def normalize(self, raw: RawJobListing) -> dict[str, Any]:
+            data = super().normalize(raw)
+            return {**data, "posted_date": raw.raw_data.get("date")}
+
+    good = _make_raw(url="https://example.com/good")
+    bad = RawJobListing(
+        source="test",
+        source_id="2",
+        raw_data={"title": "Broken", "url": "https://example.com/bad", "date": "not a date"},
+    )
+    adapter = FakeAdapter([bad, good])
+    repository = InMemoryJobsRepository()
+    scanner = PortalScanner(
+        config=PortalsConfig(
+            portals=[PortalEntry(name="Acme", platform="greenhouse", board_id="a", categories=[])]
+        ),
+        adapters={"greenhouse": adapter},
+        normalizers={"greenhouse": BadDateNormalizer()},
+        event_bus=FakeEventBus(),
+        repository=repository,
+    )
+
+    result = await scanner.scan(ScanFilters())
+
+    assert [job.url for job in result.jobs] == ["https://example.com/good"]
+    assert [(e.portal, e.platform) for e in result.errors] == [("Acme", "greenhouse")]
+    assert "1 of 2" in result.errors[0].error
+
+
+@pytest.mark.asyncio
+async def test_a_malformed_posting_is_not_closed_but_a_removed_one_is() -> None:
+    class BadDateNormalizer(FakeNormalizer):
+        def normalize(self, raw: RawJobListing) -> dict[str, Any]:
+            return {**super().normalize(raw), "posted_date": raw.raw_data.get("date")}
+
+    def posting(source_id: str, date: str | None = None) -> RawJobListing:
+        return RawJobListing(
+            source="test",
+            source_id=source_id,
+            raw_data={"url": f"https://example.com/{source_id}", "date": date},
+        )
+
+    adapter = FakeAdapter([posting("kept"), posting("removed"), posting("broken")])
+    repository = InMemoryJobsRepository()
+    scanner = PortalScanner(
+        config=_make_config(
+            PortalEntry(name="Acme", platform="greenhouse", board_id="a", categories=[])
+        ),
+        adapters={"greenhouse": adapter},
+        normalizers={"greenhouse": BadDateNormalizer()},
+        event_bus=FakeEventBus(),
+        repository=repository,
+        closure_miss_threshold=1,
+    )
+    first = await scanner.scan(ScanFilters())
+
+    adapter._jobs = [posting("kept"), posting("broken", date="not a date")]
+    await scanner.scan(ScanFilters())
+
+    status = {job.source_id: repository.get_by_id(job.id).status for job in first.jobs}
+    assert status == {"kept": "open", "removed": "closed", "broken": "open"}

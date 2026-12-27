@@ -10,6 +10,7 @@ import { ApplicationListItem } from '@core/contracts/application-list-item.model
 import { ApplicationMatch } from '@core/contracts/application-match.model';
 import { CvOptimization } from '@core/contracts/cv-optimization.model';
 import { ApplicationInterviewPrep } from '@core/contracts/application-interview-prep.model';
+import { GenerateCoverLetterPayload } from '@core/contracts/generate-cover-letter.model';
 import { CoverLetter } from '@core/contracts/cover-letter.model';
 import { CoverLetterLibraryItem } from '@core/contracts/cover-letter-library-item.model';
 import { ApplicationPacket } from '@core/contracts/application-packet.model';
@@ -159,10 +160,7 @@ export class ApplicationsService {
     );
   }
 
-  generateCoverLetter(
-    id: string,
-    payload: { cv_language: string; tone?: string },
-  ): Observable<CoverLetter> {
+  generateCoverLetter(id: string, payload: GenerateCoverLetterPayload): Observable<CoverLetter> {
     return this.api.post<CoverLetter>(API_ROUTES.applications.coverLetter({ id }), payload);
   }
 

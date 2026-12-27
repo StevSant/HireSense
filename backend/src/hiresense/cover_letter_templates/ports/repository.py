@@ -15,6 +15,8 @@ class CoverLetterTemplateRepositoryPort(Protocol):
 
     def get(self, id: uuid.UUID) -> CoverLetterTemplate | None: ...
 
+    def get_default(self, language: str) -> CoverLetterTemplate | None: ...
+
     def create(
         self,
         *,
@@ -24,6 +26,7 @@ class CoverLetterTemplateRepositoryPort(Protocol):
         opening: str,
         body: str,
         signature: str,
+        is_default: bool,
     ) -> CoverLetterTemplate: ...
 
     def update(self, id: uuid.UUID, fields: dict[str, Any]) -> CoverLetterTemplate | None: ...

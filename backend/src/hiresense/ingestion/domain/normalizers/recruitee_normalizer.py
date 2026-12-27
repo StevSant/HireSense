@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from hiresense.ingestion.domain.date_parser import parse_iso_date
 from hiresense.ingestion.domain.html_stripper import strip_html
 from hiresense.ingestion.domain.models import RawJobListing
 
@@ -39,7 +40,7 @@ class RecruiteeNormalizer:
             "salary_range": salary_range,
             "url": d.get("careers_url") or d.get("careers_apply_url", ""),
             "language": "en",
-            "posted_date": d.get("published_at") or d.get("created_at"),
+            "posted_date": parse_iso_date(d.get("published_at") or d.get("created_at")),
             "department": d.get("department"),
             "remote_modality": remote_modality,
             "countries": [country.upper()] if country else [],

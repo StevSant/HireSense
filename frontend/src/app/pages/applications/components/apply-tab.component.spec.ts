@@ -1,9 +1,11 @@
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
-import { of, throwError } from 'rxjs';
+import { Observable, of, throwError } from 'rxjs';
 import { ApplyTabComponent } from './apply-tab.component';
 import { ApplicationsService } from '../../../core/services/applications.service';
 import { CoverLetterRunnerService } from '../../../core/services/cover-letter-runner.service';
+import { CoverLetterTemplatesService } from '../../../core/services/cover-letter-templates.service';
+import { CoverLetterTemplate } from '@core/contracts/cover-letter-template.model';
 import { ApplicationAggregate } from '@core/contracts/application-aggregate.model';
 
 function makeAggregate(over: Partial<ApplicationAggregate> = {}): ApplicationAggregate {
@@ -36,12 +38,32 @@ function makeAggregate(over: Partial<ApplicationAggregate> = {}): ApplicationAgg
   };
 }
 
+function makeTemplate(over: Partial<CoverLetterTemplate> = {}): CoverLetterTemplate {
+  return {
+    id: 'tpl-1',
+    name: 'My letter',
+    tone: 'professional',
+    language: 'en',
+    opening: '',
+    body: 'Body',
+    signature: '',
+    is_default: true,
+    created_at: null,
+    updated_at: null,
+    ...over,
+  };
+}
+
 describe('ApplyTabComponent', () => {
   let runnerRun: ReturnType<typeof vi.fn>;
   let runningId: ReturnType<typeof signal<string | null>>;
   let lastError: ReturnType<typeof signal<string>>;
 
-  function mount(aggregate = makeAggregate(), service: Record<string, unknown> = {}) {
+  function mount(
+    aggregate = makeAggregate(),
+    service: Record<string, unknown> = {},
+    templates$: Observable<CoverLetterTemplate[]> = of([]),
+  ) {
     runnerRun = vi.fn();
     runningId = signal<string | null>(null);
     lastError = signal('');
@@ -64,6 +86,7 @@ describe('ApplyTabComponent', () => {
       providers: [
         { provide: ApplicationsService, useValue: svc },
         { provide: CoverLetterRunnerService, useValue: runner },
+        { provide: CoverLetterTemplatesService, useValue: { list: () => templates$ } },
       ],
     });
     const fixture = TestBed.createComponent(ApplyTabComponent);
@@ -77,7 +100,45 @@ describe('ApplyTabComponent', () => {
     fixture.componentInstance.onLangChange({ target: { value: 'es' } } as unknown as Event);
     fixture.componentInstance.onToneChange({ target: { value: 'concise' } } as unknown as Event);
     fixture.componentInstance.generate();
-    expect(runnerRun).toHaveBeenCalledWith('app-1', 'es', 'concise');
+    expect(runnerRun).toHaveBeenCalledWith('app-1', 'es', 'concise', 'default');
+  });
+
+  it('offers the templates of the CV language and generates from the chosen one', () => {
+    const { fixture } = mount(
+      makeAggregate(),
+      {},
+      of([
+        makeTemplate(),
+        makeTemplate({ id: 'tpl-2', name: 'Startup', is_default: false }),
+        makeTemplate({ id: 'tpl-3', name: 'Carta', language: 'es' }),
+      ]),
+    );
+    const picker: HTMLSelectElement = fixture.nativeElement.querySelector('#apply-template');
+    const labels = [...picker.options].map((option) => option.textContent?.trim());
+    expect(labels).toEqual(['My letter (default)', 'Startup', 'Write from scratch']);
+
+    picker.value = 'tpl-2';
+    picker.dispatchEvent(new Event('change'));
+    fixture.componentInstance.generate();
+    expect(runnerRun).toHaveBeenCalledWith('app-1', 'en', 'professional', 'tpl-2');
+  });
+
+  it('goes back to the default template when the CV language changes', () => {
+    const { fixture } = mount();
+    fixture.componentInstance.template.set('tpl-2');
+    fixture.componentInstance.onLangChange({ target: { value: 'es' } } as unknown as Event);
+    expect(fixture.componentInstance.template()).toBe('default');
+  });
+
+  it('still generates when the templates cannot be loaded', () => {
+    const { fixture } = mount(
+      makeAggregate(),
+      {},
+      throwError(() => new Error('down')),
+    );
+    expect(fixture.nativeElement.querySelector('#apply-template')).toBeNull();
+    fixture.componentInstance.generate();
+    expect(runnerRun).toHaveBeenCalledWith('app-1', 'en', 'professional', 'default');
   });
 
   it('reflects the runner running state', () => {

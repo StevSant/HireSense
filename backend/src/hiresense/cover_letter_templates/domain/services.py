@@ -1,11 +1,12 @@
 from __future__ import annotations
 
 import uuid
+from typing import Any
 
 from hiresense.cover_letter_templates.domain.models import CoverLetterTemplate
 from hiresense.cover_letter_templates.ports import CoverLetterTemplateRepositoryPort
 
-_EDITABLE_FIELDS = ("name", "tone", "language", "opening", "body", "signature")
+_EDITABLE_FIELDS = ("name", "tone", "language", "opening", "body", "signature", "is_default")
 
 
 class CoverLetterTemplateService:
@@ -21,6 +22,10 @@ class CoverLetterTemplateService:
     def get(self, template_id: uuid.UUID) -> CoverLetterTemplate | None:
         return self._repo.get(template_id)
 
+    def get_default(self, language: str) -> CoverLetterTemplate | None:
+        """The template letters in `language` start from, if one is set."""
+        return self._repo.get_default(language)
+
     def create(
         self,
         *,
@@ -30,6 +35,7 @@ class CoverLetterTemplateService:
         opening: str = "",
         body: str = "",
         signature: str = "",
+        is_default: bool = False,
     ) -> CoverLetterTemplate:
         if not name.strip():
             raise ValueError("name is required")
@@ -40,12 +46,11 @@ class CoverLetterTemplateService:
             opening=opening,
             body=body,
             signature=signature,
+            is_default=is_default,
         )
 
-    def update(
-        self, template_id: uuid.UUID, updates: dict[str, str | None]
-    ) -> CoverLetterTemplate | None:
-        sanitised: dict[str, str] = {}
+    def update(self, template_id: uuid.UUID, updates: dict[str, Any]) -> CoverLetterTemplate | None:
+        sanitised: dict[str, Any] = {}
         for key in _EDITABLE_FIELDS:
             if key not in updates:
                 continue

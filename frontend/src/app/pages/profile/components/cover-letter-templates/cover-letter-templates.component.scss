@@ -44,6 +44,20 @@
   padding: 0.6rem 0.85rem;
 }
 
+.header-actions {
+  display: flex;
+  gap: 0.6rem;
+  flex-shrink: 0;
+}
+
+.default-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.9rem;
+  color: $text-primary;
+}
+
 .template-form {
   display: flex;
   flex-direction: column;

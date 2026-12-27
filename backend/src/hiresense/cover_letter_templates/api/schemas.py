@@ -10,6 +10,7 @@ class CreateCoverLetterTemplateRequest(BaseModel):
     opening: str = ""
     body: str = ""
     signature: str = ""
+    is_default: bool = False
 
 
 class UpdateCoverLetterTemplateRequest(BaseModel):
@@ -19,3 +20,4 @@ class UpdateCoverLetterTemplateRequest(BaseModel):
     opening: str | None = None
     body: str | None = None
     signature: str | None = None
+    is_default: bool | None = None

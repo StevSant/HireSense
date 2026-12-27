@@ -5,4 +5,5 @@ export interface CoverLetterTemplateUpsert {
   opening?: string;
   body?: string;
   signature?: string;
+  is_default?: boolean;
 }

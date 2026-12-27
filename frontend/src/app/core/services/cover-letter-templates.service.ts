@@ -3,6 +3,7 @@ import { HttpParams } from '@angular/common/http';
 import { Observable, map } from 'rxjs';
 import { ApiClient, API_ROUTES } from '@core/api';
 import { CoverLetterTemplate } from '@core/contracts/cover-letter-template.model';
+import { ImportedLetter } from '@core/contracts/imported-letter.model';
 import { Page } from '@core/contracts/page.model';
 import { CoverLetterTemplateUpsert } from '@core/contracts/cover-letter-template-upsert.model';
 import { fetchAllPages } from '../utils/fetch-all-pages';
@@ -23,6 +24,13 @@ export class CoverLetterTemplatesService {
     return fetchAllPages((limit, offset) => this.listPage(limit, offset)).pipe(
       map((page) => page.items),
     );
+  }
+
+  /** Reads a letter file into form fields. Nothing is saved. */
+  importFile(file: File): Observable<ImportedLetter> {
+    const form = new FormData();
+    form.append('file', file);
+    return this.api.post<ImportedLetter>(API_ROUTES.coverLetterTemplates.importFile(), form);
   }
 
   create(payload: CoverLetterTemplateUpsert): Observable<CoverLetterTemplate> {

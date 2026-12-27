@@ -7,6 +7,15 @@ class PortalsSettings(BaseSettings):
     # Portal scanning
     portals_config_path: str = "ingestion/config/portals.yml"
     portal_scan_timeout: float = 30.0
+    # Job pages fetched at once from a portal that needs one request per job.
+    portal_detail_concurrency: int = 5
+    # Seconds between requests to the same host for those portals.
+    portal_request_interval: float = 0.5
+    # Workday answers HTTP 429 above roughly eight requests a minute.
+    workday_request_interval: float = 8.0
+    # First pause (seconds) after a Workday 429, doubled each retry. The block
+    # lasts about 15 seconds, longer than the general http_retry_base_delay.
+    workday_retry_base_delay: float = 20.0
     greenhouse_api_url: str = "https://boards-api.greenhouse.io/v1/boards"
     lever_api_url: str = "https://api.lever.co/v0/postings"
     ashby_api_url: str = "https://api.ashbyhq.com/posting-api/job-board"
@@ -21,8 +30,8 @@ class PortalsSettings(BaseSettings):
     recruitee_api_url: str = "https://{company}.recruitee.com/api"
     # Thoughtworks public careers feed. One call returns the complete open set.
     thoughtworks_api_url: str = "https://www.thoughtworks.com/rest/careers/jobs"
-    # Globant SuccessFactors careers BFF. Paginated via ?page=N.
-    globant_api_url: str = "https://career.globant.com/api/sap/job-requisition"
+    # Globant careers sitemap. Lists every open job page.
+    globant_sitemap_url: str = "https://career-legacy.globant.com/sitemap.xml"
     # NOTE: Workday has no global base URL — every tenant lives on its own host,
     # so WorkdayAdapter derives /wday/cxs/{tenant}/{site}/jobs from each portal's
     # careers_url/board_id. Do not add a workday_api_url here.

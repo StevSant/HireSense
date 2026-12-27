@@ -1,32 +1,38 @@
 from __future__ import annotations
 
+import asyncio
+import xml.etree.ElementTree as ET
 from typing import Any
 
+from bs4 import BeautifulSoup
+
+from hiresense.ingestion.domain.host_rate_limiter import HostRateLimiter
 from hiresense.ingestion.domain.models import RawJobListing
 from hiresense.ingestion.domain.portal_config import PortalEntry
 from hiresense.shared.kernel.value_objects import SourceType
 
+_HTTP_GONE = (404, 410)
+
 
 class GlobantAdapter:
-    """Globant SuccessFactors careers API (Next.js BFF).
+    """Globant careers site (SuccessFactors career site builder).
 
-    ``GET https://career.globant.com/api/sap/job-requisition?page=N`` returns a
-    paginated snapshot (``showMore`` / ``totalPages``), so this source supports
-    snapshot closure.
+    The sitemap lists every open job, and each job page carries schema.org
+    fields, so this source supports snapshot closure.
     """
 
     def __init__(
         self,
         http_client: Any,
-        base_url: str,
+        sitemap_url: str,
         timeout: float,
         *,
-        max_pages: int = 50,
+        limiter: HostRateLimiter,
     ) -> None:
         self._http = http_client
-        self._base_url = base_url.rstrip("?")
+        self._sitemap_url = sitemap_url
         self._timeout = timeout
-        self._max_pages = max_pages
+        self._limiter = limiter
 
     def supports_snapshot_closure(self) -> bool:
         return True
@@ -35,44 +41,52 @@ class GlobantAdapter:
         return "globant"
 
     def source_type(self) -> SourceType:
-        return SourceType.API
+        return SourceType.SCRAPER
 
     async def fetch_portal(self, portal: PortalEntry) -> list[RawJobListing]:
-        results: list[RawJobListing] = []
-        seen: set[str] = set()
-        page = 1
-        while page <= self._max_pages:
-            response = await self._http.get(
-                self._base_url,
-                params={"page": page},
-                timeout=self._timeout,
-            )
-            response.raise_for_status()
-            data = response.json()
-            jobs = data.get("jobRequisition") if isinstance(data, dict) else None
-            if not isinstance(jobs, list) or not jobs:
-                break
-            for job in jobs:
-                if not isinstance(job, dict):
-                    continue
-                source_id = str(job.get("jobReqId") or "").strip()
-                if not source_id or source_id in seen:
-                    continue
-                seen.add(source_id)
-                results.append(
-                    RawJobListing(
-                        source="globant",
-                        source_id=source_id,
-                        raw_data={**job, "company": portal.name},
-                    )
-                )
-            show_more = bool(data.get("showMore")) if isinstance(data, dict) else False
-            total_pages = int(data.get("totalPages") or page) if isinstance(data, dict) else page
-            if not show_more or page >= total_pages:
-                break
-            page += 1
-        return results
+        response = await self._http.get(self._sitemap_url, timeout=self._timeout)
+        response.raise_for_status()
+        urls = self._job_urls(response.content)
+        jobs = await asyncio.gather(*(self._fetch_job(url, portal.name) for url in urls))
+        return [job for job in jobs if job is not None]
 
     async def fetch_jobs(self, board_id: str, company_name: str) -> list[RawJobListing]:
-        portal = PortalEntry(name=company_name, platform="auto", board_id=board_id)
+        portal = PortalEntry(name=company_name, platform="globant", board_id=board_id)
         return await self.fetch_portal(portal)
+
+    @staticmethod
+    def _job_urls(sitemap: bytes) -> list[str]:
+        try:
+            root = ET.fromstring(sitemap)
+        except ET.ParseError as exc:
+            raise ValueError("Globant: response is not a sitemap") from exc
+        if not root.tag.endswith("urlset"):
+            raise ValueError("Globant: response is not a sitemap")
+        urls = (loc.text.strip() for loc in root.iter() if loc.tag.endswith("}loc") and loc.text)
+        return list(dict.fromkeys(url for url in urls if "/job/" in url))
+
+    async def _fetch_job(self, url: str, company: str) -> RawJobListing | None:
+        async with self._limiter.slot(url):
+            response = await self._http.get(url, timeout=self._timeout)
+        # Closed since the sitemap was built. Any other failure fails the scan,
+        # so a job is never taken for removed because its page did not load.
+        if response.status_code in _HTTP_GONE:
+            return None
+        response.raise_for_status()
+        page = BeautifulSoup(response.text, "html.parser")
+        title = page.select_one("[itemprop=title]")
+        location = page.select_one(".jobGeoLocation")
+        description = page.select_one("[itemprop=description]")
+        posted = page.select_one("meta[itemprop=datePosted]")
+        return RawJobListing(
+            source="globant",
+            source_id=url.rstrip("/").rsplit("/", 1)[-1],
+            raw_data={
+                "title": title.get_text(" ", strip=True) if title else "",
+                "company": company,
+                "url": url,
+                "location": location.get_text(" ", strip=True) if location else "",
+                "description_html": str(description) if description else "",
+                "date_posted": posted.get("content") if posted else None,
+            },
+        )

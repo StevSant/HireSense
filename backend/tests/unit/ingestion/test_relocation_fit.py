@@ -98,3 +98,57 @@ def test_unknown_candidate_level_is_never_held_against_a_role() -> None:
     job = with_relocation_fit(_job(title="Staff Engineer", visa_sponsorship_available=True), 0)
 
     assert job.relocation_reasons == ["Posting mentions visa sponsorship"]
+
+
+_STRETCH = "A stretch: one level above yours"
+_TOO_SENIOR = "Asks for more experience than you have"
+
+
+@pytest.mark.parametrize(
+    ("overrides", "reason"),
+    [
+        ({"description": "We're looking for 4+ years in software engineering."}, _STRETCH),
+        ({"source_metadata": {"min_experience": "3+ years"}}, _STRETCH),
+        ({"source_metadata": {"min_experience": "6+ years"}}, _TOO_SENIOR),
+        ({"source_metadata": {"min_experience": "1+ years"}}, None),
+        # The board's own field is a direct answer, so it outranks the text.
+        (
+            {
+                "source_metadata": {"min_experience": "Any (new grads ok)"},
+                "description": "Our team has 8+ years of experience.",
+            },
+            None,
+        ),
+        ({}, None),
+    ],
+)
+def test_experience_asked_for_lowers_the_rank_and_says_why(
+    overrides: dict[str, object], reason: str | None
+) -> None:
+    ranked = with_relocation_fit(
+        _job(visa_sponsorship_available=True, **overrides), 100_000, SeniorityLevel.JUNIOR
+    )
+    level_reasons = [r for r in ranked.relocation_reasons if r in {_STRETCH, _TOO_SENIOR}]
+
+    assert level_reasons == ([reason] if reason else [])
+    assert (ranked.relocation_score < 1.0) is (reason is not None)
+
+
+def test_a_role_open_without_a_visa_ranks_between_an_offer_and_an_internship() -> None:
+    offer = with_relocation_fit(_job(visa_sponsorship_available=True), 100_000)
+    open_role = with_relocation_fit(_job(requires_existing_work_authorization=False), 100_000)
+    intern = with_relocation_fit(_job(title="Software Engineering Intern"), 100_000)
+
+    assert offer.relocation_score > open_role.relocation_score > intern.relocation_score
+    assert open_role.relocation_reasons == ["Says no US visa is required: ask about relocating"]
+
+
+def test_the_years_filter_reads_the_experience_the_board_states() -> None:
+    jobs = [
+        _job(id="any", source_metadata={"min_experience": "Any (new grads ok)"}),
+        _job(id="three", source_metadata={"min_experience": "3+ years"}),
+    ]
+
+    page = filter_and_paginate(jobs, JobQueryParams(max_years_experience=1))
+
+    assert [job.id for job in page.jobs] == ["any"]

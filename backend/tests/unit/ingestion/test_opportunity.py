@@ -180,3 +180,12 @@ def test_past_h1b_sponsor_route_needs_a_us_role_that_does_not_refuse() -> None:
         "us_past_sponsor"
         not in _job(**known | {"employer_h1b_approvals": 0}).international_pathways
     )
+
+
+def test_us_role_open_to_people_without_a_visa_is_a_lead_not_an_offer() -> None:
+    open_role = {"location": "New York, NY, US", "requires_existing_work_authorization": False}
+
+    assert _job(**open_role).international_pathways == ["us_visa_not_required", "us_move"]
+    assert _job(**open_role | {"location": "Paris"}).international_pathways == []
+    assert _job(**open_role, visa_sponsorship_available=False).international_pathways == []
+    assert _job(location="New York, NY, US").international_pathways == []

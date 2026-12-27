@@ -136,7 +136,9 @@ def filter_and_paginate(
 
     if params.max_years_experience is not None:
         cap = params.max_years_experience
-        filtered = [j for j in filtered if (extract_min_years(j.description) or 0) <= cap]
+        filtered = [
+            j for j in filtered if (extract_min_years(j.experience_requirement) or 0) <= cap
+        ]
 
     if params.opportunity_type:
         filtered = [

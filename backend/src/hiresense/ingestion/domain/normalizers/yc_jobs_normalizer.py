@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from hiresense.ingestion.domain.job_geography import is_us_location
 from hiresense.ingestion.domain.models import RawJobListing
 from hiresense.ingestion.domain.normalizers._import_fields import (
     as_string_list,
@@ -52,13 +53,18 @@ class YCJobsNormalizer:
             meta["min_experience"] = min_exp
         sponsors = d.get("sponsorsVisa")
         visa = None
+        needs_authorization = None
         if isinstance(sponsors, bool):
             visa = sponsors
             meta["sponsors_visa"] = sponsors
         elif isinstance(sponsors, str) and sponsors.strip():
             meta["sponsors_visa"] = sponsors.strip()
             lower = sponsors.lower()
-            if "sponsor" in lower and "not" not in lower and "no " not in lower:
+            if "not required" in lower:
+                # Open to people without a US visa, which is neither an offer to
+                # sponsor nor a refusal, and says nothing about other countries.
+                needs_authorization = False if is_us_location(location) else None
+            elif "sponsor" in lower and "not" not in lower and "no " not in lower:
                 visa = True
             elif "citizen" in lower or "no sponsor" in lower:
                 visa = False
@@ -98,5 +104,6 @@ class YCJobsNormalizer:
             "posted_date": None,
             "remote_modality": remote_modality,
             "visa_sponsorship_available": visa,
+            "requires_existing_work_authorization": needs_authorization,
             "source_metadata": meta,
         }

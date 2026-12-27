@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from hiresense.outreach.domain.outreach_audience import OutreachAudience
 from hiresense.shared.kernel.prompt_boundary import PromptBoundary
 
 logger = logging.getLogger(__name__)
@@ -14,10 +15,26 @@ class OutreachUnavailableError(RuntimeError):
 
 SYSTEM_PROMPT = (
     "You draft short, on-brand outreach messages to recruiters and hiring "
-    "managers. Concise, specific, and genuine. No fluff, no placeholders, no "
+    "managers, or to founders. Concise, specific, and genuine. No fluff, no placeholders, no "
     "markdown. "
     f"{PromptBoundary.untrusted_content_instruction()} "
     "Return only the message body, ready to paste."
+)
+
+
+HIRING_TEAM_BRIEF = (
+    "Greet (use the contact name if given), state the role and one specific genuine "
+    "hook tying the candidate's strengths to the company, a light call to connect, and "
+    "sign with the candidate's name."
+)
+
+FOUNDER_BRIEF = (
+    "This goes to a founder, who decides in seconds. Greet them, then open with the "
+    "strongest thing the candidate has built and the problem it solves, not with the "
+    "candidate's title, studies or the vacancy. Connect it to one concrete thing this "
+    "company does. State only facts given above: never invent users, results or numbers, "
+    "and leave a detail out if it is missing. Do not raise visas or salary. End with one "
+    "easy question and sign with the candidate's name."
 )
 
 
@@ -42,6 +59,8 @@ class OutreachMessageGenerator:
         channel: str | None,
         max_chars: int,
         portfolio_section: str | None = None,
+        audience: OutreachAudience = OutreachAudience.HIRING_TEAM,
+        video_url: str | None = None,
     ) -> str:
         if self._llm is None:
             raise OutreachUnavailableError("no LLM configured")
@@ -66,11 +85,11 @@ class OutreachMessageGenerator:
                 "Mention at most ONE of these projects, only if it strengthens the hook; "
                 "if a portfolio link is given above, include it verbatim."
             )
+        if video_url:
+            parts.append(f"Include this short project video link verbatim, once: {video_url}")
+        brief = FOUNDER_BRIEF if audience == OutreachAudience.FOUNDER else HIRING_TEAM_BRIEF
         parts.append(
-            f"Keep it under ~{max_chars} characters. Greet (use the contact name "
-            "if given), state the role and one specific genuine hook tying the "
-            "candidate's strengths to the company, a light call to connect, and "
-            "sign with the candidate's name. Return only the message body."
+            f"Keep it under ~{max_chars} characters. {brief} Return only the message body."
         )
         prompt = "\n".join(parts)
         try:

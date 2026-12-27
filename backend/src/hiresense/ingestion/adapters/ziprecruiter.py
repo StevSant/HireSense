@@ -4,13 +4,19 @@ from __future__ import annotations
 
 import json
 import logging
+import time
+from collections.abc import Callable
 from typing import Any
 
 from hiresense.ingestion.adapters._mcp_jsonrpc import McpJsonRpcClient
+from hiresense.ingestion.adapters.source_refused_error import SourceRefusedError
 from hiresense.ingestion.domain.models import RawJobListing
 from hiresense.shared.kernel.value_objects import SourceType
 
 logger = logging.getLogger(__name__)
+
+_REFUSAL_STATUS_CODES = frozenset({401, 403, 429})
+_SECONDS_PER_MINUTE = 60
 
 
 def _json_payload(value: Any) -> Any:
@@ -63,6 +69,10 @@ class ZipRecruiterAdapter:
     The public MCP surface is read-only and does not require a partner API key.
     It returns at most five listings per call and exposes a small offset window,
     so ``page_limit`` is deliberately capped at six.
+
+    The server may turn away programs it does not know (403) or that ask too often
+    (429). Repeating the request only prolongs that, so a refusal ends the fetch and
+    no request is sent again until ``refusal_cooldown_minutes`` have passed.
     """
 
     _PAGE_SIZE = 5
@@ -78,6 +88,8 @@ class ZipRecruiterAdapter:
         country: str = "",
         remote_only: bool = False,
         page_limit: int = 6,
+        refusal_cooldown_minutes: int = 360,
+        clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self._mcp = McpJsonRpcClient(http_client, mcp_url)
         self._query = query
@@ -85,6 +97,10 @@ class ZipRecruiterAdapter:
         self._country = country
         self._remote_only = remote_only
         self._page_limit = max(1, min(self._MAX_PAGES, page_limit))
+        self._refusal_cooldown_seconds = refusal_cooldown_minutes * _SECONDS_PER_MINUTE
+        self._clock = clock
+        self._refused_status: int | None = None
+        self._refused_until = 0.0
         self.last_pages_fetched = 0
         self.last_rate_limited_count = 0
         self.last_parse_failures = 0
@@ -104,8 +120,23 @@ class ZipRecruiterAdapter:
     ) -> dict[str, Any]:
         try:
             return await self._mcp.call(method, params, rpc_id=rpc_id)
+        except Exception as exc:
+            status = getattr(getattr(exc, "response", None), "status_code", None)
+            if status not in _REFUSAL_STATUS_CODES:
+                raise
+            self._refused_status = status
+            self._refused_until = self._clock() + self._refusal_cooldown_seconds
+            raise self._refusal() from exc
         finally:
             self.last_rate_limited_count = self._mcp.last_rate_limited_count
+
+    def _refusal(self) -> SourceRefusedError:
+        minutes = max(1, round((self._refused_until - self._clock()) / _SECONDS_PER_MINUTE))
+        return SourceRefusedError(
+            f"ZipRecruiter is refusing automated requests (HTTP {self._refused_status}). "
+            f"It will not be asked again for {minutes} minutes. "
+            "To stop trying, remove ziprecruiter from ENABLED_JOB_SOURCES."
+        )
 
     def _search_arguments(self, filters: dict[str, Any] | None, offset: int) -> dict[str, Any]:
         active_filters = filters or {}
@@ -132,6 +163,8 @@ class ZipRecruiterAdapter:
                     "clientInfo": {"name": "hiresense", "version": "1.0"},
                 },
             )
+        except SourceRefusedError:
+            raise
         except Exception:
             logger.debug("ZipRecruiter MCP initialize skipped/failed", exc_info=True)
 
@@ -170,6 +203,8 @@ class ZipRecruiterAdapter:
         self.last_rejected_malformed = 0
         self._mcp.reset_metrics()
 
+        if self._clock() < self._refused_until:
+            raise self._refusal()
         await self._initialize()
 
         jobs: list[RawJobListing] = []

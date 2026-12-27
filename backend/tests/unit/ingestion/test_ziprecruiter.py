@@ -2,8 +2,10 @@ from __future__ import annotations
 
 import json
 
+import httpx
 import pytest
 
+from hiresense.ingestion.adapters.source_refused_error import SourceRefusedError
 from hiresense.ingestion.adapters.ziprecruiter import ZipRecruiterAdapter, _extract_jobs
 from hiresense.ingestion.domain.models import RawJobListing
 from hiresense.ingestion.domain.normalizers import ZipRecruiterNormalizer
@@ -132,3 +134,29 @@ def test_ziprecruiter_normalizer_maps_common_fields() -> None:
     assert out["skills"] == ["Python", "AWS"]
     assert "utm_" not in out["url"]
     assert out["source_metadata"]["application_url"].endswith("/apply")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("status", [403, 429])
+async def test_ziprecruiter_leaves_the_server_alone_after_a_refusal(status: int) -> None:
+    requests: list[httpx.Request] = []
+
+    def refuse(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(status)
+
+    now = 0.0
+    async with httpx.AsyncClient(transport=httpx.MockTransport(refuse)) as client:
+        adapter = ZipRecruiterAdapter(client, refusal_cooldown_minutes=10, clock=lambda: now)
+
+        with pytest.raises(SourceRefusedError, match=f"HTTP {status}.*10 minutes"):
+            await adapter.fetch_jobs()
+        now = 300.0
+        with pytest.raises(SourceRefusedError, match="5 minutes"):
+            await adapter.fetch_jobs()
+        assert len(requests) == 1
+
+        now = 601.0
+        with pytest.raises(SourceRefusedError):
+            await adapter.fetch_jobs()
+        assert len(requests) == 2

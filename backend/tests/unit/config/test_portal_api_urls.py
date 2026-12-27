@@ -22,19 +22,19 @@ def _set_required(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_globant_and_thoughtworks_have_default_api_urls() -> None:
     settings = PortalsSettings()
 
-    assert settings.globant_api_url == "https://career.globant.com/api/sap/job-requisition"
+    assert settings.globant_sitemap_url == "https://career-legacy.globant.com/sitemap.xml"
     assert settings.thoughtworks_api_url == "https://www.thoughtworks.com/rest/careers/jobs"
 
 
 def test_globant_and_thoughtworks_urls_are_env_overridable(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setenv("GLOBANT_API_URL", "https://globant.test/api")
+    monkeypatch.setenv("GLOBANT_SITEMAP_URL", "https://globant.test/sitemap.xml")
     monkeypatch.setenv("THOUGHTWORKS_API_URL", "https://tw.test/jobs")
 
     settings = PortalsSettings()
 
-    assert settings.globant_api_url == "https://globant.test/api"
+    assert settings.globant_sitemap_url == "https://globant.test/sitemap.xml"
     assert settings.thoughtworks_api_url == "https://tw.test/jobs"
 
 

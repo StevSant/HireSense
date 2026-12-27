@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from hiresense.ingestion.domain.date_parser import parse_iso_date
 from hiresense.ingestion.domain.html_stripper import strip_html
 from hiresense.ingestion.domain.models import RawJobListing
 
@@ -29,6 +30,8 @@ class WorkdayNormalizer:
             "salary_range": None,
             "url": posting.get("externalUrl") or d.get("careers_url") or "",
             "language": "en",
-            "posted_date": d.get("postedOn") or posting.get("startDate"),
+            # postedOn is usually relative text ("Posted 2 Days Ago").
+            "posted_date": parse_iso_date(posting.get("startDate"))
+            or parse_iso_date(d.get("postedOn")),
             "department": posting.get("jobFamily") or posting.get("jobFamilyGroup"),
         }

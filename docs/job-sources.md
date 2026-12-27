@@ -22,21 +22,23 @@ Company portals live in `ingestion/config/portals.yml` and are scanned with
 | Platform | Method | Notes |
 |---|---|---|
 | `greenhouse`, `lever`, `ashby`, `workable`, `smartrecruiters`, `recruitee` | Public ATS API | Existing direct ATS support |
-| `workday` | Public recruiting API | Derives `/wday/cxs/{tenant}/{site}/jobs` from the public careers URL |
+| `workday` | Public recruiting API | Derives `/wday/cxs/{tenant}/{site}/jobs` from the public careers URL; `search` narrows large boards; paced by `WORKDAY_REQUEST_INTERVAL` |
 | `thoughtworks` | Public careers JSON | `GET /rest/careers/jobs` (snapshot closure) |
-| `globant` | SuccessFactors BFF API | `GET /api/sap/job-requisition?page=N` (snapshot closure) |
+| `globant` | Sitemap + job pages | `GLOBANT_SITEMAP_URL` lists open jobs; fields come from schema.org markup (snapshot closure) |
+| `xml_feed` | Public job XML feed | `careers_url` is the feed: `<source>` with one `<job>` per opening (snapshot closure) |
 | `auto` | API-first detector | Chooses a known ATS adapter from the careers URL when possible |
 | `scraper` | HTML / browser fallback | CSS selectors + optional `href_regex` / `skip_detail`; `render: browser` for JS-heavy sites |
 
 `PortalEntry` now supports:
 
 - `careers_url`: canonical public careers page or jobs URL
+- `search`: text filter for Workday boards
 - `render`: `http` or `browser`
 - `selectors`: optional CSS selectors like `job_links`, `title`, `location`, `description`, plus `href_regex`, `skip_detail`, `max_jobs`
 
 Examples of companies seeded with this pattern: CodeRoad and Encora (Greenhouse),
-Globant (SAP job-requisition API), Thoughtworks (careers JSON API), Cognizant
-(HTTP listing scraper with `/jobs/{id}` href filter).
+Visa (Workday), Globant (sitemap), Thoughtworks (careers JSON API), Cognizant
+(job XML feed).
 
 ## Opportunities
 

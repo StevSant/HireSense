@@ -24,6 +24,7 @@ from hiresense.ingestion.adapters import (
     HNHiringAdapter,
     IndeedAdapter,
     JobicyAdapter,
+    JobXmlFeedAdapter,
     LeverAdapter,
     LinkedInAdapter,
     MonsterAdapter,
@@ -41,6 +42,7 @@ from hiresense.ingestion.adapters import (
 )
 from hiresense.ingestion.api.provider import IngestionProvider
 from hiresense.ingestion.domain import (
+    HostRateLimiter,
     IngestionOrchestrator,
     JobEmbeddingIndexer,
     JobHistoryRecorder,
@@ -68,6 +70,7 @@ from hiresense.ingestion.domain.normalizers import (
     HNHiringNormalizer,
     IndeedNormalizer,
     JobicyNormalizer,
+    JobXmlFeedNormalizer,
     LeverNormalizer,
     LinkedInNormalizer,
     MonsterNormalizer,
@@ -92,6 +95,7 @@ from hiresense.ingestion.infrastructure import (
     PlaywrightPageRenderer,
 )
 from hiresense.matching.domain.deep_analysis_service import DeepAnalysisService
+from hiresense.shared.adapters.http import RetryingAsyncClient
 
 
 @dataclass(frozen=True)
@@ -366,6 +370,10 @@ def build_ingestion(
         timeout=s.portal_scan_timeout,
     )
 
+    # For portals that need one request per job; paced per host.
+    portal_limiter = HostRateLimiter(
+        min_interval=s.portal_request_interval, concurrency=s.portal_detail_concurrency
+    )
     portal_adapters = {
         "greenhouse": GreenhouseAdapter(
             http_client=http_client,
@@ -398,8 +406,14 @@ def build_ingestion(
             timeout=s.portal_scan_timeout,
         ),
         "workday": WorkdayAdapter(
-            http_client=http_client,
+            http_client=RetryingAsyncClient(
+                getattr(http_client, "wrapped", http_client),
+                max_retries=s.http_max_retries,
+                base_delay=s.workday_retry_base_delay,
+                retry_status_codes=s.http_retry_status_codes,
+            ),
             timeout=s.portal_scan_timeout,
+            limiter=HostRateLimiter(min_interval=s.workday_request_interval, concurrency=1),
         ),
         "thoughtworks": ThoughtworksAdapter(
             http_client=http_client,
@@ -408,7 +422,12 @@ def build_ingestion(
         ),
         "globant": GlobantAdapter(
             http_client=http_client,
-            base_url=s.globant_api_url,
+            sitemap_url=s.globant_sitemap_url,
+            timeout=s.portal_scan_timeout,
+            limiter=portal_limiter,
+        ),
+        "xml_feed": JobXmlFeedAdapter(
+            http_client=http_client,
             timeout=s.portal_scan_timeout,
         ),
         "scraper": scraper_adapter,
@@ -425,6 +444,7 @@ def build_ingestion(
         "workday": WorkdayNormalizer(),
         "thoughtworks": ThoughtworksNormalizer(),
         "globant": GlobantNormalizer(),
+        "xml_feed": JobXmlFeedNormalizer(),
         "scraper": GenericScraperNormalizer(),
         "auto": GenericScraperNormalizer(),
     }

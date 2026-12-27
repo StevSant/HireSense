@@ -19,12 +19,15 @@ class PortalEntry(BaseModel):
         "workday",
         "thoughtworks",
         "globant",
+        "xml_feed",
         "auto",
         "scraper",
     ]
     board_id: str
     categories: list[str] = []
     careers_url: str | None = None
+    # Limits a Workday board to postings matching this text; empty means all.
+    search: str = ""
     render: Literal["http", "browser"] = "http"
     selectors: dict[str, str] = {}
     enabled: bool = True

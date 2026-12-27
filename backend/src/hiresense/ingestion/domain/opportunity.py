@@ -77,7 +77,7 @@ def is_worldwide_remote(
     """Recognize remote roles that name no country, in the list or the location."""
     if remote_modality != "remote":
         return False
-    return names_no_place(location or "") and (not countries or bool((location or "").strip()))
+    return not countries and names_no_place(location or "")
 
 
 def international_pathways(

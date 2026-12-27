@@ -85,6 +85,20 @@ describe('PitchComponent', () => {
     expect(fixture.nativeElement.querySelector('[role="alert"]').textContent).toBe('Try again.');
   });
 
+  it('keeps late feedback under the question it answers', () => {
+    const reply = new Subject();
+    service.reviewPitchAnswer.mockReturnValue(reply);
+    const { component } = mount();
+    component.practise('First?');
+    component.answer.set('Because.');
+    component.runAnswer();
+
+    component.practise('Second?');
+    reply.next({ verdict: 'About first', what_worked: [], what_to_change: [] });
+
+    expect(component.feedback()).toBeNull();
+  });
+
   it('moves on to the follow-up question with an empty answer', () => {
     service.reviewPitchAnswer.mockReturnValue(
       of({ verdict: 'Clear', what_worked: [], what_to_change: [], follow_up_question: 'Why?' }),

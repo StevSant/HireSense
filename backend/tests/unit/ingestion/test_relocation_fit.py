@@ -28,6 +28,8 @@ def _job(**overrides: object) -> NormalizedJob:
         ("USD 120000-130000", 130_000),
         ("$85k–$145k + equity", 145_000),
         ("$120k USD + 10% equity (+ grow over time)", 120_000),
+        ("$90,000 - $110,000 + 401k", 110_000),
+        ("$80,000 with 401(k)", 80_000),
         ("USD 300-450/mo", None),
         ("$14 - $20/hour", None),
         ("USD 24-30", None),

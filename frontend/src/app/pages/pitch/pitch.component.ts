@@ -7,7 +7,6 @@ import { LlmRunnerService } from '../../core/services/llm-runner.service';
 import { mapLlmError } from '../../core/services/llm-error.util';
 
 const REVIEW_KEY = 'pitch:review';
-const ANSWER_KEY = 'pitch:answer';
 /** Matches the API's minimum: anything shorter is too little to judge. */
 const MIN_TRANSCRIPT_CHARS = 50;
 
@@ -42,9 +41,11 @@ export class PitchComponent {
   reviewError = computed(() => this.runner.error(REVIEW_KEY));
   review = computed(() => this.runner.result<PitchReview>(REVIEW_KEY));
 
-  answering = computed(() => this.runner.isRunning(ANSWER_KEY));
-  answerError = computed(() => this.runner.error(ANSWER_KEY));
-  feedback = computed(() => this.runner.result<PitchAnswerFeedback>(ANSWER_KEY));
+  // One run per question, so late feedback never lands under another question.
+  private answerKey = computed(() => `pitch:answer:${this.question()}`);
+  answering = computed(() => this.runner.isRunning(this.answerKey()));
+  answerError = computed(() => this.runner.error(this.answerKey()));
+  feedback = computed(() => this.runner.result<PitchAnswerFeedback>(this.answerKey()));
 
   length = computed(() => {
     const review = this.review();
@@ -60,7 +61,6 @@ export class PitchComponent {
     if (!this.canReview() || this.reviewing()) return;
     const reply = this.reply().trim();
     this.runner.clear(REVIEW_KEY);
-    this.runner.clear(ANSWER_KEY);
     this.question.set('');
     this.runner.run(
       REVIEW_KEY,
@@ -76,16 +76,16 @@ export class PitchComponent {
   practise(question: string): void {
     this.question.set(question);
     this.answer.set('');
-    this.runner.clear(ANSWER_KEY);
+    this.runner.clear(this.answerKey());
   }
 
   runAnswer(): void {
     const answer = this.answer().trim();
     if (!answer || !this.question() || this.answering()) return;
     const transcript = this.transcript().trim();
-    this.runner.clear(ANSWER_KEY);
+    this.runner.clear(this.answerKey());
     this.runner.run(
-      ANSWER_KEY,
+      this.answerKey(),
       this.interview.reviewPitchAnswer({
         question: this.question(),
         answer,

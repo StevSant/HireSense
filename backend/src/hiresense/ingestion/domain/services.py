@@ -16,6 +16,7 @@ from hiresense.ingestion.domain.job_history_recorder import JobHistoryRecorder
 from hiresense.ingestion.domain.models import NormalizedJob, RawJobListing
 from hiresense.ingestion.domain.normalizer import JobNormalizer
 from hiresense.ingestion.domain.source_health import SourceHealthTracker, SourceRunStats
+from hiresense.ingestion.domain.split_by_posting_age import split_by_posting_age
 from hiresense.ingestion.domain.upsert_result import UpsertResult
 from hiresense.ingestion.domain.work_authorization_facts import add_work_authorization_facts
 from hiresense.ingestion.ports import JobsRepositoryPort
@@ -51,6 +52,7 @@ class IngestionOrchestrator:
         source_concurrency: int = 8,
         history: JobHistoryRecorder | None = None,
         history_retention_days: int | None = None,
+        max_job_age_days: int = 0,
     ) -> None:
         self._sources = sources
         self._normalizers = normalizers
@@ -69,6 +71,8 @@ class IngestionOrchestrator:
         # missing recorder degrades to "no history", never to an error.
         self._history = history
         self._history_retention_days = history_retention_days
+        # Listings posted longer ago than this are never saved. 0 disables.
+        self._max_job_age_days = max_job_age_days
         self._last_run_at: float = 0.0
         # Single-flight guard: True while a run() is mid-pass. Prevents two
         # concurrent /fetch triggers from both clearing the cooldown check and
@@ -242,10 +246,23 @@ class IngestionOrchestrator:
                             )
                         )
 
+                    normalized, too_old = split_by_posting_age(normalized, self._max_job_age_days)
+                    if too_old:
+                        logger.info(
+                            "Skipped %d listing(s) from %s posted over %d days ago",
+                            len(too_old),
+                            source_name,
+                            self._max_job_age_days,
+                        )
+
                     # One bulk identity lookup + one commit per source instead
                     # of 2 queries per job. Outcomes carry the resolved ids.
                     outcomes = await asyncio.to_thread(self._repository.bulk_upsert, normalized)
-                    seen_keys = {identity_key(o.job) for o in outcomes}
+                    # A skipped listing is still on the board, so a copy saved while it
+                    # was newer must not be counted as missing and closed.
+                    seen_keys = {identity_key(o.job) for o in outcomes} | {
+                        identity_key(job) for job in too_old
+                    }
                     touched: list[NormalizedJob] = []
                     for outcome in outcomes:
                         # INSERTED/UPDATED/REOPENED all need (re-)indexing; REOPENED matters

@@ -315,6 +315,7 @@ def build_ingestion(
         source_concurrency=s.ingestion_source_concurrency,
         history=job_history_recorder,
         history_retention_days=s.job_history_retention_days,
+        max_job_age_days=s.ingestion_max_job_age_days,
     )
 
     # Job lookups / score persistence for the boards bucket. Shares the very
@@ -464,6 +465,7 @@ def build_ingestion(
         history=job_history_recorder,
         history_retention_days=s.job_history_retention_days,
         source_concurrency=s.ingestion_source_concurrency,
+        max_job_age_days=s.ingestion_max_portal_job_age_days,
     )
 
     from hiresense.ingestion.domain.semantic_pre_ranker import SemanticPreRanker

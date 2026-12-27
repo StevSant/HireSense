@@ -73,8 +73,8 @@ class IngestionSettings(BaseSettings):
     # 0 disables the pass.
     ingestion_match_scoring_window: int = 100
 
-    # Hide (and never score) job-board listings posted more than this many days
-    # ago. Technical roles take roughly two months to fill, so an aggregator copy
+    # Never save job-board listings posted more than this many days ago, and hide
+    # (and never score) saved ones that pass the limit. Technical roles take roughly two months to fill, so an aggregator copy
     # still up after 90 days is more likely abandoned than open. Jobs with no
     # posted date are never hidden (unknown age). Override per request with
     # ?max_age_days=. 0 disables.

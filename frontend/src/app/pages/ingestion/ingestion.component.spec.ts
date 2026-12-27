@@ -118,6 +118,30 @@ describe('IngestionComponent — connections badge', () => {
     expect(badge!.getAttribute('title')).toContain('3 LinkedIn connections');
   });
 
+  it('says when the user already applied to the company', () => {
+    const fixture = TestBed.createComponent(IngestionComponent);
+    fixture.detectChanges();
+    flushBootstrapGets(httpMock);
+    httpMock
+      .expectOne((r) => r.url === `${environment.apiUrl}/ingestion/jobs`)
+      .flush({
+        ...jobsPayload(),
+        prior_applications_by_job: {
+          'job-1': {
+            title: 'Python Developer',
+            status: 'rejected',
+            applied_at: '2026-08-23T12:00:00Z',
+          },
+        },
+      });
+
+    fixture.detectChanges();
+
+    const note = (fixture.nativeElement as HTMLElement).querySelector('.prior-application');
+    expect(note?.textContent?.trim()).toBe('Applied Aug 23, 2026 · rejected');
+    expect(note?.getAttribute('title')).toContain('Python Developer');
+  });
+
   it('cancels the in-flight job request when a newer one starts (last wins)', () => {
     const fixture = TestBed.createComponent(IngestionComponent);
     const component = fixture.componentInstance;

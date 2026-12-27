@@ -10,6 +10,7 @@ import { createSortState } from '@core/utils/sort-state';
 import { FeedbackKind } from '@core/contracts/feedback-kind.model';
 import { JobFilters } from '@core/contracts/job-filters.model';
 import { NormalizedJob } from '@core/contracts/normalized-job.model';
+import { PriorApplication } from '@core/contracts/prior-application.model';
 import { PortalEntry } from '@core/contracts/portal-entry.model';
 import { ScanPortalsRequest } from '@core/contracts/scan-portals-request.model';
 import { ScanError } from '@core/contracts/scan-result.model';
@@ -77,6 +78,7 @@ export class IngestionStore {
 
   // LinkedIn connections map (job.id → count), populated from paginated response.
   connectionsByJob = signal<Record<string, number>>({});
+  priorApplicationsByJob = signal<Record<string, PriorApplication>>({});
 
   // Every job-list request is funneled through this subject and run via
   // switchMap so a newer request CANCELS the in-flight one (e.g. a filter
@@ -228,6 +230,7 @@ export class IngestionStore {
           this.total.set(outcome.res.total);
           this.totalPages.set(outcome.res.total_pages);
           this.connectionsByJob.set(outcome.res.connections_by_job ?? {});
+          this.priorApplicationsByJob.set(outcome.res.prior_applications_by_job ?? {});
           if (this.scoreAfterLoad) {
             this.scoreAfterLoad = false;
             this.scoring.set(true);
@@ -578,5 +581,9 @@ export class IngestionStore {
 
   connectionsCount(jobId: string): number | undefined {
     return this.connectionsByJob()[jobId];
+  }
+
+  priorApplication(jobId: string): PriorApplication | undefined {
+    return this.priorApplicationsByJob()[jobId];
   }
 }

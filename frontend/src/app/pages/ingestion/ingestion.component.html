@@ -340,6 +340,14 @@
                     >🤝 {{ n }}</span
                   >
                 }
+                @if (priorApplication(job.id); as prior) {
+                  <span
+                    class="prior-application"
+                    [class.prior-application--rejected]="prior.status === 'rejected'"
+                    [title]="'You applied to this company for: ' + prior.title"
+                    >{{ priorApplicationLabel(prior) }}</span
+                  >
+                }
               </td>
               <td class="cell-wrap" [title]="job.location">
                 <span class="clamp">{{ job.location }}</span>

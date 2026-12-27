@@ -6,6 +6,8 @@ import { SortableHeaderDirective } from '@core/components/sortable-header';
 import { FeedbackKind } from '@core/contracts/feedback-kind.model';
 import { JobFilters } from '@core/contracts/job-filters.model';
 import { NormalizedJob } from '@core/contracts/normalized-job.model';
+import { PriorApplication } from '@core/contracts/prior-application.model';
+import { priorApplicationLabel } from './lib/prior-application-label';
 import { SourceHealth } from '@core/contracts/source-capability.model';
 import { daysSince } from '@core/utils/days-since';
 import { relativeAge } from '@core/utils/relative-age';
@@ -208,6 +210,12 @@ export class IngestionComponent implements OnInit {
   connectionsCount(jobId: string): number | undefined {
     return this.store.connectionsCount(jobId);
   }
+
+  priorApplication(jobId: string): PriorApplication | undefined {
+    return this.store.priorApplication(jobId);
+  }
+
+  protected readonly priorApplicationLabel = priorApplicationLabel;
 
   protected readonly relativeAge = relativeAge;
 

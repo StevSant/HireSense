@@ -676,6 +676,19 @@ tr.closed {
   white-space: nowrap;
 }
 
+.prior-application {
+  display: block;
+  margin-top: 0.25rem;
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: normal;
+
+  &--rejected {
+    color: var(--danger);
+  }
+}
+
 .relocation-reasons {
   display: block;
   margin-top: 0.25rem;

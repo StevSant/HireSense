@@ -63,6 +63,7 @@ def create_application(
             salary_range=request.salary_range,
             source=request.source,
             posted_date=request.posted_date,
+            applied_at=request.applied_at,
         )
     return _enrich(app, job_query)
 

@@ -183,7 +183,10 @@
           </button>
         </div>
       </div>
-      <label class="strict-toggle">
+      <label
+        class="strict-toggle"
+        title="From outside the US, a US job shows only if it offers visa sponsorship or needs no US visa"
+      >
         <input
           type="checkbox"
           [checked]="filters().strict_location ?? false"

@@ -82,6 +82,10 @@ def is_us_location(location: str, countries: list[str] | None = None) -> bool:
     )
 
 
+def is_latin_american_country(country: str) -> bool:
+    return country.strip().lower() in _LATAM_COUNTRIES
+
+
 def names_latin_america(location: str, countries: list[str] | None = None) -> bool:
     """Whether the role is open to the region, not just to one country in it."""
     if _LATAM_REGION.search(location):

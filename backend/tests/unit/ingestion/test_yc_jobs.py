@@ -156,3 +156,25 @@ def test_yc_normalizer() -> None:
     assert out["source_metadata"]["yc_batch"] == "S11"
     assert out["source_metadata"]["team_size"] == 50
     assert "Full stack" in out["skills"]
+
+
+@pytest.mark.parametrize(
+    ("answer", "location", "sponsors", "needs_authorization"),
+    [
+        ("Will sponsor", "New York, NY, US", True, None),
+        ("US citizen/visa only", "New York, NY, US", False, None),
+        ("US citizenship/visa not required", "New York, NY, US", None, False),
+        # Says nothing about the right to work in France.
+        ("US citizenship/visa not required", "Paris, IDF, FR", None, None),
+    ],
+)
+def test_yc_visa_answers(
+    answer: str, location: str, sponsors: bool | None, needs_authorization: bool | None
+) -> None:
+    data = {**SAMPLE_JOB, "location": location, "sponsorsVisa": answer}
+    out = YCJobsNormalizer().normalize(
+        RawJobListing(source="yc_jobs", source_id="1", raw_data=data)
+    )
+
+    assert out["visa_sponsorship_available"] is sponsors
+    assert out["requires_existing_work_authorization"] is needs_authorization

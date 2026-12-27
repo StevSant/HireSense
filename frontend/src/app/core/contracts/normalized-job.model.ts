@@ -18,7 +18,8 @@ export type InternationalPathway =
   | 'us_move'
   | 'us_visa_sponsorship'
   | 'us_internship'
-  | 'us_past_sponsor';
+  | 'us_past_sponsor'
+  | 'us_visa_not_required';
 
 export interface SourceProvenance {
   source: string;

@@ -131,7 +131,14 @@ class NormalizedJob(BaseModel):
             # promise a US internship on their word.
             opportunity_type=classify_opportunity_type(self.employment_type, self.title).value,
             employer_h1b_approvals=self.employer_h1b_approvals,
+            requires_existing_work_authorization=self.requires_existing_work_authorization,
         )
+
+    @property
+    def experience_requirement(self) -> str:
+        """Text to read the required experience from: the board's own field, else the body."""
+        stated = self.source_metadata.get("min_experience")
+        return stated if isinstance(stated, str) and stated.strip() else self.description
 
     # Apply-access is a property of the *board*, not of the posting, so it is
     # resolved from the source capability registry at read time rather than

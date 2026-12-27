@@ -1,11 +1,11 @@
 from __future__ import annotations
 
 import math
-import re
 from datetime import datetime, timedelta, timezone
 
 from pydantic import BaseModel
 
+from hiresense.ingestion.domain.can_apply_from import can_apply_from
 from hiresense.ingestion.domain.job_signals import read_job_signals
 from hiresense.ingestion.domain.job_sort import sort_jobs
 from hiresense.ingestion.domain.models import NormalizedJob
@@ -175,82 +175,8 @@ def filter_and_paginate(
         filtered = [j for j in filtered if _fresh_enough(j)]
 
     if params.strict_location and params.user_location:
-        user_loc = params.user_location.strip().lower()
-        # Genuinely-open remote keywords. NOTE: bare "remote" is deliberately
-        # NOT here — a posting can be "remote" yet restricted to a country
-        # ("Remote (US)"), so the word "remote" alone never implies worldwide.
-        open_keywords = ("worldwide", "anywhere", "global")
-        # Parenthetical qualifiers that describe a work-mode / employment-type
-        # rather than a geographic restriction. These must NOT exclude an
-        # otherwise-worldwide remote role (e.g. "100% Remote (Full-time)").
-        non_geo_qualifiers = (
-            "remote",
-            "onsite",
-            "on-site",
-            "on site",
-            "hybrid",
-            "full",
-            "part",
-            "contract",
-            "freelance",
-            "permanent",
-            "temporary",
-            "intern",
-        )
-
-        def _matches_country(job: NormalizedJob) -> bool:
-            # Remote roles restricted to specific countries must honor that
-            # restriction — e.g. getonbrd "remote_local" surfaces as
-            # "Remote (Chile)" with countries=["Chile"]; an Ecuador user can't
-            # apply, so don't show it. A remote role with NO country list is
-            # worldwide → applyable from anywhere.
-            if job.remote_modality == "remote":
-                if job.countries:
-                    return any(user_loc == c.strip().lower() for c in job.countries)
-                return True
-            # Hybrid / on-site with a structured countries list: must be one
-            # of those countries. The list is authoritative.
-            if job.countries:
-                return any(user_loc == c.strip().lower() for c in job.countries)
-            # Free-text fallback for sources that don't expose structured
-            # data (linkedin, hn_hiring, etc.).
-            loc = (job.location or "").lower()
-            if not loc:
-                return True
-            # The user's own country named anywhere in the text → applyable.
-            if user_loc in loc:
-                return True
-            # Genuinely-open remote → applyable from anywhere.
-            if any(kw in loc for kw in open_keywords):
-                return True
-            # A geographic qualifier in parentheses restricts the role to that
-            # place, even when it's remote: boards write "Remote (US)",
-            # "REMOTE (US) or San Diego", "NYC or Remote (US)". The user's
-            # country wasn't matched above, so such a role isn't applyable.
-            # Qualifiers that are open keywords ("(Global)") or pure work-mode /
-            # employment tags ("(Full-time)", "(Remote)") are not restrictions.
-            #
-            # An explicit parenthetical geo-lock is the ONLY thing that hides a
-            # free-text-location job. A bare location string ("United States",
-            # "New York, NY") is NOT treated as a hard restriction: sources like
-            # linkedin/hn_hiring let you submit an application internationally
-            # even when the listing names a foreign city, so the "jobs I can
-            # apply to" filter keeps them. Structured remote/country data (the
-            # branches above) is still authoritative — that's the explicit lock.
-            for qualifier in re.findall(r"\(([^)]*)\)", loc):
-                q = qualifier.strip()
-                if not q:
-                    continue
-                if any(kw in q for kw in open_keywords):
-                    continue
-                if any(kw in q for kw in non_geo_qualifiers):
-                    continue
-                return False
-            # No explicit parenthetical geo-lock → applyable (bare "remote",
-            # bare foreign city, etc. all pass for unstructured sources).
-            return True
-
-        filtered = [j for j in filtered if _matches_country(j)]
+        home = params.user_location
+        filtered = [j for j in filtered if can_apply_from(j, home)]
 
     filtered = sort_jobs(filtered, params.sort)
 

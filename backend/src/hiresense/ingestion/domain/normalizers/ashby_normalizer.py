@@ -19,5 +19,5 @@ class AshbyNormalizer:
             "url": d["jobUrl"],
             "language": "en",
             "posted_date": d.get("publishedAt"),
-            "department": d.get("departmentName"),
+            "department": d.get("department") or d.get("departmentName"),
         }

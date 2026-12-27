@@ -29,7 +29,7 @@ class FakeHttpClient:
         self.last_url: str | None = None
         self.last_kwargs: dict | None = None
 
-    async def post(self, url: str, **kwargs) -> FakeResponse:
+    async def get(self, url: str, **kwargs) -> FakeResponse:
         self.last_url = url
         self.last_kwargs = kwargs
         return FakeResponse(self._response_data)
@@ -46,7 +46,7 @@ SAMPLE_JOB = {
     "descriptionHtml": "<p>Work on <b>voice synthesis</b></p>",
     "jobUrl": "https://jobs.ashbyhq.com/elevenlabs/job-001",
     "publishedAt": "2026-04-01T00:00:00.000Z",
-    "departmentName": "AI Team",
+    "department": "AI Team",
 }
 
 SAMPLE_RESPONSE = {"jobs": [SAMPLE_JOB]}
@@ -74,7 +74,7 @@ async def test_ashby_fetches_jobs() -> None:
 
 
 @pytest.mark.asyncio
-async def test_ashby_uses_post_method() -> None:
+async def test_ashby_reads_the_board_url() -> None:
     client = FakeHttpClient(SAMPLE_RESPONSE)
     adapter = AshbyAdapter(
         http_client=client,
@@ -167,7 +167,7 @@ def test_ashby_normalizer_missing_published_at() -> None:
 def test_ashby_normalizer_missing_department() -> None:
     normalizer = AshbyNormalizer()
     raw_data = {
-        k: v for k, v in {**SAMPLE_JOB, "company": "ElevenLabs"}.items() if k != "departmentName"
+        k: v for k, v in {**SAMPLE_JOB, "company": "ElevenLabs"}.items() if k != "department"
     }
     raw = RawJobListing(source="ashby", source_id="job-001", raw_data=raw_data)
     result = normalizer.normalize(raw)

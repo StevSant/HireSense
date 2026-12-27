@@ -11,8 +11,8 @@ portals:
     categories: [ai-research]
 
   - name: Mistral
-    platform: lever
-    board_id: mistral
+    platform: ashby
+    board_id: mistral.ai
     categories: [ai-research]
 
   - name: Cohere
@@ -58,7 +58,7 @@ portals:
     categories: [dev-platforms]
 
   - name: Temporal
-    platform: greenhouse
+    platform: ashby
     board_id: temporal
     categories: [dev-platforms]
 

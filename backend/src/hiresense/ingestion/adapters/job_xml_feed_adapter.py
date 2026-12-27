@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import asyncio
-import xml.etree.ElementTree as ET
 from typing import Any
+
+from defusedxml import DefusedXmlException
+from defusedxml import ElementTree as ET
 
 from hiresense.ingestion.domain.models import RawJobListing
 from hiresense.ingestion.domain.portal_config import PortalEntry
@@ -41,8 +43,8 @@ class JobXmlFeedAdapter:
     @staticmethod
     def _parse(content: bytes, company: str) -> list[RawJobListing]:
         try:
-            root = ET.fromstring(content)
-        except ET.ParseError as exc:
+            root = ET.fromstring(content, forbid_dtd=True)
+        except (ET.ParseError, DefusedXmlException) as exc:
             raise ValueError(f"{company}: response is not a job feed") from exc
         # An error page must not read as "no openings": that would close every job.
         if root.tag != "source":

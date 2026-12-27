@@ -114,3 +114,14 @@ async def test_does_not_follow_a_job_page_redirect() -> None:
 
     with pytest.raises(httpx.HTTPStatusError):
         await adapter.fetch_portal(PORTAL)
+
+
+@pytest.mark.asyncio
+async def test_refuses_a_sitemap_that_declares_entities() -> None:
+    sitemap = SITEMAP.replace(
+        '<?xml version="1.0"?>', '<?xml version="1.0"?><!DOCTYPE x [<!ENTITY a "aaaa">]>'
+    )
+    adapter = _adapter({"/sitemap.xml": httpx.Response(200, text=sitemap)})
+
+    with pytest.raises(ValueError, match="sitemap"):
+        await adapter.fetch_portal(PORTAL)

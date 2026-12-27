@@ -1,11 +1,12 @@
 from __future__ import annotations
 
 import asyncio
-import xml.etree.ElementTree as ET
 from typing import Any
 from urllib.parse import urlsplit
 
 from bs4 import BeautifulSoup
+from defusedxml import DefusedXmlException
+from defusedxml import ElementTree as ET
 
 from hiresense.ingestion.domain.host_rate_limiter import HostRateLimiter
 from hiresense.ingestion.domain.models import RawJobListing
@@ -57,8 +58,8 @@ class GlobantAdapter:
 
     def _job_urls(self, sitemap: bytes) -> list[str]:
         try:
-            root = ET.fromstring(sitemap)
-        except ET.ParseError as exc:
+            root = ET.fromstring(sitemap, forbid_dtd=True)
+        except (ET.ParseError, DefusedXmlException) as exc:
             raise ValueError("Globant: response is not a sitemap") from exc
         if not root.tag.endswith("urlset"):
             raise ValueError("Globant: response is not a sitemap")

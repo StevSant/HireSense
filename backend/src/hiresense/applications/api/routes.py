@@ -394,6 +394,8 @@ async def generate_cover_letter(
             application_id,
             cv_language=request.cv_language,
             tone=request.tone,
+            template_id=request.template_id,
+            use_template=request.use_template,
         )
     except RuntimeError as exc:
         # LLM not configured

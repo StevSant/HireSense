@@ -20,6 +20,8 @@ import { parseSortToken } from '../../../../core/utils/parse-sort-token';
 
 type TemplateSortField = 'updated' | 'name' | 'tone' | 'language';
 
+const SPANISH_GREETING = /^(estimad|hola|a quien)/i;
+
 const BLANK_FORM = {
   name: '',
   tone: 'professional',
@@ -27,6 +29,7 @@ const BLANK_FORM = {
   opening: '',
   body: '',
   signature: '',
+  is_default: false,
 };
 
 @Component({
@@ -47,6 +50,8 @@ export class CoverLetterTemplatesComponent implements OnInit {
   editing = signal<CoverLetterTemplateEditingState>({ mode: 'closed' });
   form = signal({ ...BLANK_FORM });
   saving = signal(false);
+  importing = signal(false);
+  private loaded = signal(false);
   deletingId = signal<string | null>(null);
 
   sort = createSortState<TemplateSortField>('updated', 'desc', ['name', 'tone', 'language']);
@@ -104,6 +109,7 @@ export class CoverLetterTemplatesComponent implements OnInit {
       .subscribe({
         next: (list) => {
           this.templates.set(list);
+          this.loaded.set(true);
           this.loading.set(false);
         },
         error: (err) => {
@@ -119,6 +125,44 @@ export class CoverLetterTemplatesComponent implements OnInit {
     this.editing.set({ mode: 'new' });
   }
 
+  /** Opens the form prefilled from a letter file; the user reviews, then saves. */
+  importLetter(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    // Clear it so picking the same file again still fires a change event.
+    input.value = '';
+    if (!file) return;
+    this.importing.set(true);
+    this.error.set('');
+    this.service
+      .importFile(file)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (letter) => {
+          this.importing.set(false);
+          const language = SPANISH_GREETING.test(letter.opening) ? 'es' : 'en';
+          this.form.set({
+            ...BLANK_FORM,
+            ...letter,
+            name: file.name.replace(/\.[^.]+$/, '').replace(/_/g, ' '),
+            language,
+            is_default: this.canBecomeDefault(language),
+          });
+          this.editing.set({ mode: 'new' });
+        },
+        error: (err) => {
+          this.importing.set(false);
+          this.error.set(err?.error?.detail ?? 'Could not read this letter');
+        },
+      });
+  }
+
+  /** Only suggest it when the loaded list shows the language has no default. */
+  private canBecomeDefault(language: string): boolean {
+    if (!this.loaded()) return false;
+    return !this.templates().some((t) => t.language === language && t.is_default);
+  }
+
   startEdit(template: CoverLetterTemplate): void {
     this.form.set({
       name: template.name,
@@ -127,6 +171,7 @@ export class CoverLetterTemplatesComponent implements OnInit {
       opening: template.opening,
       body: template.body,
       signature: template.signature,
+      is_default: template.is_default,
     });
     this.error.set('');
     this.editing.set({ mode: 'edit', id: template.id });
@@ -137,7 +182,7 @@ export class CoverLetterTemplatesComponent implements OnInit {
     this.error.set('');
   }
 
-  setField<K extends keyof typeof BLANK_FORM>(key: K, value: string): void {
+  setField<K extends keyof typeof BLANK_FORM>(key: K, value: (typeof BLANK_FORM)[K]): void {
     this.form.update((current) => ({ ...current, [key]: value }));
   }
 
@@ -158,6 +203,7 @@ export class CoverLetterTemplatesComponent implements OnInit {
       opening: current.opening,
       body: current.body,
       signature: current.signature,
+      is_default: current.is_default,
     };
     const obs =
       state.mode === 'new' ? this.service.create(payload) : this.service.update(state.id, payload);

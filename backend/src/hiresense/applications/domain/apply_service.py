@@ -16,7 +16,9 @@ from hiresense.applications.domain.models import ApplicationCoverLetter
 from hiresense.applications.ports import ApplicationRepositoryPort
 from hiresense.ingestion.domain import classify_application
 from hiresense.profile.domain import build_prefill
+from hiresense.shared.kernel import split_letter
 from hiresense.shared.kernel.exceptions import NotFoundError
+from hiresense.shared.kernel.prompt_boundary import PromptBoundary
 from hiresense.shared.ports import LatexCompileError, LatexCompilerPort
 from hiresense.tracking.domain.models import ApplicationStatus
 
@@ -27,6 +29,8 @@ logger = logging.getLogger(__name__)
 COVER_LETTER_LANGUAGE = "en"
 # Letterhead fallback so the LaTeX still compiles before any profile is uploaded.
 PLACEHOLDER_CANDIDATE_NAME = "Candidate"
+# Enough for a two-page CV; the short profile summary stops before the experience.
+CV_FACTS_MAX_CHARS = 12000
 
 
 class ApplyService:
@@ -40,6 +44,7 @@ class ApplyService:
         *,
         portfolio_citation: Any = None,
         packet_service: Any = None,
+        cover_letter_templates: Any = None,
     ) -> None:
         self._repo = repository
         self._generator = cover_letter_generator
@@ -48,13 +53,22 @@ class ApplyService:
         self._tracking = tracking_service
         self._portfolio_citation = portfolio_citation
         self._packet_service = packet_service
+        self._templates = cover_letter_templates
 
     async def generate_cover_letter(
         self,
         application_id: uuid.UUID,
         cv_language: str = "en",
         tone: str = "professional",
+        *,
+        template_id: uuid.UUID | None = None,
+        use_template: bool = True,
     ) -> CoverLetterView:
+        """Write a letter for the application, starting from a template if any.
+
+        `template_id` wins; otherwise the default template for `cv_language` is
+        used. `use_template=False` always writes from scratch.
+        """
         snapshot = self._repo.get_snapshot(application_id)
         if snapshot is None:
             raise NotFoundError(f"Snapshot for {application_id} not found")
@@ -62,6 +76,11 @@ class ApplyService:
         profile = self._profiles.get_for_language(cv_language)
         if profile is None:
             raise NotFoundError(f"Profile for language '{cv_language}' not found")
+
+        base_letter = self._base_letter(cv_language, template_id) if use_template else None
+        candidate_summary = getattr(profile, "summary", "") or ""
+        if base_letter:
+            candidate_summary = self._cv_facts(profile) or candidate_summary
 
         latest_match = self._repo.get_latest_match(application_id)
         pros = list(latest_match.pros) if latest_match else []
@@ -81,13 +100,14 @@ class ApplyService:
             title=tracked.title,
             company=tracked.company,
             description=snapshot.description,
-            candidate_summary=getattr(profile, "summary", "") or "",
+            candidate_summary=candidate_summary,
             candidate_skills=list(getattr(profile, "skills", []) or []),
             required_skills=list(snapshot.required_skills or []),
             pros=pros,
             missing_skills=missing,
             tone=tone,
             portfolio_section=portfolio_section,
+            base_letter=base_letter,
         )
 
         row = ApplicationCoverLetter(
@@ -103,6 +123,27 @@ class ApplyService:
             body=saved.body,
             tone=saved.tone,
             created_at=saved.created_at,
+        )
+
+    def _base_letter(self, language: str, template_id: uuid.UUID | None) -> str | None:
+        """The template's text without its greeting and sign-off, or None."""
+        if self._templates is None:
+            return None
+        if template_id is None:
+            template = self._templates.get_default(language)
+        else:
+            template = self._templates.get(template_id)
+            if template is None:
+                raise NotFoundError(f"Cover letter template {template_id} not found")
+        if template is None:
+            return None
+        return split_letter(f"{template.opening}\n\n{template.body}").body or None
+
+    @staticmethod
+    def _cv_facts(profile: Any) -> str:
+        cv = (getattr(profile, "raw_tex", "") or "").split(r"\begin{document}", 1)[-1].strip()
+        return (
+            PromptBoundary.trusted_candidate_facts(cv, max_chars=CV_FACTS_MAX_CHARS) if cv else ""
         )
 
     async def compile_cv_pdf(

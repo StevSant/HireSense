@@ -73,3 +73,44 @@ async def test_a_page_that_is_not_the_sitemap_is_an_error() -> None:
 
     with pytest.raises(ValueError, match="sitemap"):
         await adapter.fetch_portal(PORTAL)
+
+
+@pytest.mark.asyncio
+async def test_ignores_sitemap_urls_outside_the_careers_site() -> None:
+    sitemap = SITEMAP.replace(
+        "</urlset>",
+        "<url><loc>http://169.254.169.254/job/1/</loc></url>"
+        "<url><loc>https://globant.test.evil.test/job/2/</loc></url>"
+        "<url><loc>https://globant.test/other?next=/job/3/</loc></url></urlset>",
+    )
+    requested: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requested.append(str(request.url))
+        is_sitemap = request.url.path == "/sitemap.xml"
+        return httpx.Response(200, text=sitemap if is_sitemap else PAGE)
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    limiter = HostRateLimiter(min_interval=0, concurrency=2)
+
+    await GlobantAdapter(client, SITEMAP_URL, timeout=5.0, limiter=limiter).fetch_portal(PORTAL)
+
+    assert sorted(requested) == [
+        "https://globant.test/job/Gone/102/",
+        "https://globant.test/job/Lima-Dev%2C-Senior/101/",
+        "https://globant.test/sitemap.xml",
+    ]
+
+
+@pytest.mark.asyncio
+async def test_does_not_follow_a_job_page_redirect() -> None:
+    adapter = _adapter(
+        {
+            "/sitemap.xml": httpx.Response(200, text=SITEMAP),
+            "/job/Lima-Dev%2C-Senior/101/": httpx.Response(302, headers={"location": "http://x/"}),
+            "/job/Gone/102/": httpx.Response(404),
+        }
+    )
+
+    with pytest.raises(httpx.HTTPStatusError):
+        await adapter.fetch_portal(PORTAL)

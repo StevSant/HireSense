@@ -66,3 +66,10 @@ def test_unreadable_date_is_left_out() -> None:
     raw = RawJobListing(source="xml_feed", source_id="1", raw_data={"title": "x", "date": "soon"})
 
     assert JobXmlFeedNormalizer().normalize(raw)["posted_date"] is None
+
+
+def test_refuses_a_feed_that_declares_entities() -> None:
+    feed = b'<!DOCTYPE source [<!ENTITY a "aaaa">]><source><job><title>&a;</title></job></source>'
+
+    with pytest.raises(ValueError, match="not a job feed"):
+        JobXmlFeedAdapter._parse(feed, "Acme")

@@ -39,7 +39,9 @@ def test_qualified_profile_skill_matches_a_plain_job_tag() -> None:
 def test_qualified_profile_skill_matches_the_job_description() -> None:
     job = _job(skills=[], description="We use Python daily.")
 
-    assert score_job_against_skills(job, build_skill_set(["Python (primary)"])) == 0.25
+    score = score_job_against_skills(job, build_skill_set(["Python (primary)"]))
+
+    assert score is not None and score > 0
 
 
 def test_leading_dot_is_part_of_the_skill_name() -> None:

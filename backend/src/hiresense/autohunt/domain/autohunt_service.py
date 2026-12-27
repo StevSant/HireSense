@@ -62,7 +62,10 @@ class AutoHuntService:
 
         new_jobs = self._jobs_repo.list_since(cutoff, status="open")
         candidate_skills = list(view.skills or [])
-        candidate_summary = view.summary or ""
+        # Declared facts lead, as in the job list, so both infer the same level.
+        candidate_summary = "\n".join(
+            part for part in (getattr(view, "career_facts", ""), view.summary) if part
+        )
         # Precompute skill overlap exactly as the jobs-list endpoint does, so the
         # digest's match_score is the SAME combined skill+semantic score the UI
         # shows (and the floor is applied to the same scale). See spec Goal 3.

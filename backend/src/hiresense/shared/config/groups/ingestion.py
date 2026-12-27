@@ -38,6 +38,9 @@ class IngestionSettings(BaseSettings):
     # request with the ?min_score= query param. Keep persistence independent:
     # match scores are profile-dependent and must not be used to delete jobs.
     ingestion_min_match_score: float = Field(default=0.4, ge=0.0, le=1.0)
+    # How far below the default minimum a job without an LLM score may sit and
+    # still be listed. Not applied when the request sets its own min_score.
+    ingestion_rough_score_margin: float = Field(default=0.15, ge=0.0, le=1.0)
 
     # Hard cap on the ?page_size accepted by job-listing endpoints. Values
     # above this are clamped server-side to bound per-request memory and

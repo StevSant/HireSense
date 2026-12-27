@@ -17,8 +17,12 @@ def _job(skills: list[str]) -> NormalizedJob:
     )
 
 
-def test_score_none_when_job_has_no_required_skills() -> None:
-    assert score_job_against_skills(_job([]), {"python"}) is None
+def test_score_zero_when_a_job_names_no_technology() -> None:
+    assert score_job_against_skills(_job([]), {"python"}) == 0.0
+
+
+def test_score_none_for_an_unrecognized_profession_without_a_mention() -> None:
+    assert score_job_against_skills(_job([]), {"watercolor"}) is None
 
 
 def test_score_full_match() -> None:

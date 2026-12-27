@@ -16,6 +16,10 @@ Fallback contract (REQ-04):
 
 Unindexed jobs (not present in ANN results) are appended to the TAIL
 preserving their prior relative order — they are never dropped (REQ-01/02).
+Unless one was already computed, their match_score assumes the lowest similarity
+that was returned: callers sort
+by match_score again, and a skill score on its own used to beat every job that
+had both signals.
 
 Profile embeddings are cached in-process by content hash (same strategy as
 SemanticScoringService) so repeated requests with the same profile only pay
@@ -28,9 +32,11 @@ import asyncio
 import logging
 from typing import Any
 
+from hiresense.ingestion.domain.candidate_level import infer_candidate_level
 from hiresense.ingestion.domain.embedding_text import embed_profile_cached
-from hiresense.ingestion.domain.job_scorer import combine_fit_score
+from hiresense.ingestion.domain.job_scorer import apply_level_penalty, combine_fit_score
 from hiresense.ingestion.domain.models import NormalizedJob
+from hiresense.ingestion.domain.seniority import SeniorityLevel
 from hiresense.shared.kernel import LRUCache
 from hiresense.shared.observability import get_domain_metrics
 
@@ -53,6 +59,8 @@ class SemanticPreRanker:
         Weight for the skill-overlap component in ``combine_fit_score``.
     semantic_weight:
         Weight for the semantic similarity component in ``combine_fit_score``.
+    level_penalty:
+        Share of the score lost per level a role sits above the candidate.
     """
 
     def __init__(
@@ -63,6 +71,7 @@ class SemanticPreRanker:
         top_k_cap: int,
         skill_weight: float,
         semantic_weight: float,
+        level_penalty: float = 0.0,
         preference: Any = None,
         profile_cache_size: int = 8,
     ) -> None:
@@ -71,6 +80,7 @@ class SemanticPreRanker:
         self._top_k_cap = top_k_cap
         self._skill_weight = skill_weight
         self._semantic_weight = semantic_weight
+        self._level_penalty = level_penalty
         self._preference = preference
         # In-process profile embedding cache: sha256(profile_text) → vector.
         # Bounded — distinct profile texts would otherwise accumulate forever.
@@ -168,16 +178,12 @@ class SemanticPreRanker:
                 unindexed.append(job)
 
         # Re-score indexed jobs with the ANN semantic score and combine_fit_score
+        level = infer_candidate_level(candidate_summary)
         rescored: list[NormalizedJob] = []
         for job in indexed:
             sem_score = score_by_id[job.id]
             sk_score = skill_by_id.get(job.id)
-            match = combine_fit_score(
-                sk_score,
-                sem_score,
-                skill_weight=self._skill_weight,
-                semantic_weight=self._semantic_weight,
-            )
+            match = self._fit(job, sk_score, sem_score, level)
             rescored.append(
                 job.model_copy(update={"semantic_score": sem_score, "match_score": match})
             )
@@ -185,7 +191,29 @@ class SemanticPreRanker:
         # Sort indexed jobs by combined match_score descending
         rescored.sort(key=lambda j: (j.match_score is None, -(j.match_score or 0.0)))
 
-        return rescored + unindexed
+        floor = min(score_by_id.values())
+        tail = []
+        for job in unindexed:
+            # The feed may have scored it directly, without storing a vector.
+            similarity = floor if job.semantic_score is None else job.semantic_score
+            match = self._fit(job, skill_by_id.get(job.id), similarity, level)
+            tail.append(job.model_copy(update={"match_score": match}))
+        return rescored + tail
+
+    def _fit(
+        self,
+        job: NormalizedJob,
+        skill_score: float | None,
+        semantic_score: float,
+        level: SeniorityLevel,
+    ) -> float | None:
+        combined = combine_fit_score(
+            skill_score,
+            semantic_score,
+            skill_weight=self._skill_weight,
+            semantic_weight=self._semantic_weight,
+        )
+        return apply_level_penalty(combined, job, level, self._level_penalty)
 
     async def _get_profile_embedding(self, skills: list[str], summary: str) -> list[float] | None:
         async with self._lock:

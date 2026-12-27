@@ -8,7 +8,7 @@ class SchedulingSettings(BaseSettings):
     # --- Proactive Auto-Hunt (scheduled digest of new taste-ranked matches) ---
     # Top-N new matches per digest, and the minimum match score (0-1) to qualify.
     autohunt_top_n: int = 5
-    autohunt_min_score: float = 0.6
+    autohunt_min_score: float = 0.45
     # First-run lookback window (no prior digest to anchor the watermark).
     autohunt_initial_lookback_days: int = 7
     # Digests older than this are pruned at the end of each run. 0 disables

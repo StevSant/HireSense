@@ -39,6 +39,9 @@ class JobQueryParams(BaseModel):
     # scored, e.g. no profile) are passed through because there is no score
     # against which to apply a profile-dependent threshold.
     min_score: float | None = None
+    # Floor for jobs that only have a rough score (no LLM score yet). None means
+    # they are held to ``min_score`` like the rest.
+    rough_min_score: float | None = None
     # Seniority filter. When set, only jobs whose detected seniority is in
     # this set are returned. UNKNOWN passes through unless explicitly excluded.
     seniority_levels: list[SeniorityLevel] | None = None
@@ -70,6 +73,17 @@ class PaginatedResult(BaseModel):
     # Per-job count of imported LinkedIn connections at the job's company
     # (normalized match). Only jobs with at least one connection appear.
     connections_by_job: dict[str, int] = {}
+
+
+def meets_min_score(job: NormalizedJob, params: JobQueryParams) -> bool:
+    """Whether a job clears the score floor that applies to its kind of score.
+
+    A job with no score passes: there is nothing profile-dependent to compare.
+    """
+    floor = params.min_score
+    if job.llm_score is None and params.rough_min_score is not None:
+        floor = params.rough_min_score
+    return floor is None or job.match_score is None or job.match_score >= floor
 
 
 def filter_and_paginate(
@@ -123,12 +137,11 @@ def filter_and_paginate(
         ]
 
     if params.min_score is not None:
-        threshold = params.min_score
         # Apply the floor to every persisted score. The old semantic-score
         # exemption allowed clearly irrelevant jobs to leak into the default
         # list indefinitely, especially after a score-only sort or restart.
         # Jobs with no score still pass so a profile can be added later.
-        filtered = [j for j in filtered if j.match_score is None or j.match_score >= threshold]
+        filtered = [j for j in filtered if meets_min_score(j, params)]
 
     if params.seniority_levels:
         allowed = set(params.seniority_levels)

@@ -41,7 +41,8 @@ _TITLE_RULES: tuple[tuple[re.Pattern[str], SeniorityLevel], ...] = (
     (re.compile(r"\b(senior|sr\.?|snr|principal|sénior|s[eé]nior)\b", re.I), SeniorityLevel.SENIOR),
     (
         re.compile(
-            r"\b(junior|jr\.?|entry[\s-]?level|graduate|grad\s+(role|hire)|trainee|associate|asociado)\b",
+            r"\b(junior|jr\.?|entry[\s-]?level|graduate|grad\s+(role|hire)|new\s+grad|early[\s-]career"
+            r"|trainee|associate|asociado|(?:engineer|developer|analyst)\s+I)\b",
             re.I,
         ),
         SeniorityLevel.JUNIOR,

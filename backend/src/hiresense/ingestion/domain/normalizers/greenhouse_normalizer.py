@@ -22,6 +22,8 @@ class GreenhouseNormalizer:
             "salary_range": None,
             "url": d.get("absolute_url", ""),
             "language": "en",
-            "posted_date": d.get("updated_at"),
+            # updated_at moves on any edit, often for the whole board at once, so it
+            # makes a year-old posting look new. Only a fallback.
+            "posted_date": d.get("first_published") or d.get("updated_at"),
             "department": department,
         }

@@ -15,7 +15,8 @@ from hiresense.ingestion.domain.job_geography import (
     names_latin_america,
     names_no_place,
 )
-from hiresense.ingestion.domain.seniority import SeniorityLevel, detect_seniority
+from hiresense.ingestion.domain.level_gap import role_level
+from hiresense.ingestion.domain.seniority import SeniorityLevel
 
 
 class OpportunityType(str, enum.Enum):
@@ -55,17 +56,18 @@ def classify_opportunity_type(
     employment_type: str | None,
     title: str,
     description: str = "",
+    stated_level: str | None = None,
 ) -> OpportunityType:
     """Return a stable, user-facing role type for a normalized posting."""
     normalized = (employment_type or "").strip().lower().replace("-", "_").replace(" ", "_")
-    seniority = detect_seniority(title, description)
+    seniority = role_level(title, description)
     # Internship wins over a source's generic full_time value because an
     # internship title is the more useful distinction for the candidate.
     if normalized in {"intern", "internship"} or seniority is SeniorityLevel.INTERN:
         return OpportunityType.INTERNSHIP
     if normalized in _KNOWN_EMPLOYMENT_TYPES:
         return _KNOWN_EMPLOYMENT_TYPES[normalized]
-    if seniority is SeniorityLevel.JUNIOR:
+    if (stated_level or seniority.value) == SeniorityLevel.JUNIOR.value:
         return OpportunityType.ENTRY_LEVEL
     return OpportunityType.UNKNOWN
 

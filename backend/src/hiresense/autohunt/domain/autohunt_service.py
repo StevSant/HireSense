@@ -6,7 +6,9 @@ from typing import TYPE_CHECKING, Any
 
 from hiresense.autohunt.domain.digest import Digest
 from hiresense.autohunt.domain.digest_entry import DigestEntry
+from hiresense.ingestion.domain.job_list_criteria import JobListCriteria
 from hiresense.ingestion.domain.job_scorer import score_job_against_skills
+from hiresense.ingestion.domain.oldest_posted_cutoff import oldest_posted_cutoff
 from hiresense.shared.kernel import build_skill_set
 from hiresense.shared.observability import get_domain_metrics
 
@@ -36,6 +38,7 @@ class AutoHuntService:
         initial_lookback_days: int,
         retention_days: int,
         language: str,
+        max_job_age_days: int = 0,
     ) -> None:
         self._jobs_repo = jobs_repo
         self._pre_ranker = pre_ranker
@@ -46,6 +49,7 @@ class AutoHuntService:
         self._initial_lookback_days = initial_lookback_days
         self._retention_days = retention_days
         self._language = language
+        self._max_job_age_days = max_job_age_days
 
     async def run(self) -> Digest:
         now = datetime.now(timezone.utc)
@@ -61,6 +65,10 @@ class AutoHuntService:
             return self._persist([], cutoff, now)
 
         new_jobs = self._jobs_repo.list_since(cutoff, status="open")
+        # "New" means newly fetched, which includes postings that are months old.
+        if (oldest_posted := oldest_posted_cutoff(self._max_job_age_days)) is not None:
+            age_limit = JobListCriteria(include_low_quality=True, oldest_posted=oldest_posted)
+            new_jobs = [job for job in new_jobs if age_limit.matches(job)]
         candidate_skills = list(view.skills or [])
         # Declared facts lead, as in the job list, so both infer the same level.
         candidate_summary = "\n".join(

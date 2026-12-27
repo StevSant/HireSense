@@ -229,13 +229,15 @@ def build_ingestion(
         elif source_name == "ziprecruiter":
             sources.append(
                 ZipRecruiterAdapter(
-                    http_client=http_client,
+                    # Without retries: repeating a refused request prolongs the refusal.
+                    http_client=getattr(http_client, "wrapped", http_client),
                     mcp_url=s.ziprecruiter_mcp_url,
                     query=s.ziprecruiter_query,
                     location=s.ziprecruiter_location,
                     country=s.ziprecruiter_country,
                     remote_only=s.ziprecruiter_remote_only,
                     page_limit=s.ziprecruiter_page_limit,
+                    refusal_cooldown_minutes=s.ziprecruiter_refusal_cooldown_minutes,
                 )
             )
             normalizers["ziprecruiter"] = ZipRecruiterNormalizer()

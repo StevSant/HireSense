@@ -22,6 +22,15 @@ _MENTIONS_YEARS = re.compile(r"\d\s*(?:\+\s*)?(?:years?|yrs?|años)\b", re.I)
 # A job title at some AI labs for every engineer, whatever their level.
 _LEVEL_FREE_TITLE = re.compile(r"\bmember of (?:the )?technical staff\b", re.I)
 _BEGINNERS_WELCOME = re.compile(r"\b(?:entry[ -]level|new grads?|recent graduates?)\b", re.I)
+# The posting saying what the role itself is. A bare "junior" or "associate" in the
+# body is usually about teammates to mentor, a degree or a certificate.
+_ENTRY_LEVEL_ROLE = re.compile(
+    r"\bentry[ -]level (?:[\w-]+ ){0,3}(?:role|position|opportunity|job|engineer|developer)\b"
+    r"|\b(?:looking for|looking to hire|seeking|buscamos|busca)\b[^.\n]{0,40}?"
+    r"\b(?:junior|jr|entry[ -]level|trainee)\b",
+    re.I,
+)
+_NOT_ABOUT_THE_ROLE = re.compile(r"\b(?:not|mentor\w*|coach\w*|guid\w+|train(?:ing)?)\b", re.I)
 # Years that belong to the company, not to the requirements.
 _COMPANY_HISTORY = re.compile(r"\b(?:our (?!ideal)|founders?|combined|we have|we've)", re.I)
 
@@ -34,18 +43,30 @@ def level_gap(candidate: SeniorityLevel, title: str, description: str) -> int:
 def role_level(title: str, description: str) -> SeniorityLevel:
     """The level a role is for, from its title, else from the years required.
 
-    The body's own seniority words are ignored: "work with senior engineers"
-    says nothing.
+    The body's other seniority words are ignored, as "work with senior engineers"
+    says nothing, unless it plainly calls the role itself junior or entry-level.
     """
     role = detect_seniority(_LEVEL_FREE_TITLE.sub("", title))
     if role is not SeniorityLevel.UNKNOWN:
         return role
-    years = _required_years(description)
+    years = required_years(description)
     if years >= _SENIOR_YEARS:
         return SeniorityLevel.SENIOR
     if years >= _MID_YEARS:
         return SeniorityLevel.MID
+    if years > 0 or _calls_itself_entry_level(description):
+        return SeniorityLevel.JUNIOR
     return SeniorityLevel.UNKNOWN
+
+
+def _calls_itself_entry_level(description: str) -> bool:
+    # Most postings never say it, and splitting sentences is slow over a corpus.
+    if not _ENTRY_LEVEL_ROLE.search(description):
+        return False
+    return any(
+        _ENTRY_LEVEL_ROLE.search(sentence) and not _NOT_ABOUT_THE_ROLE.search(sentence)
+        for sentence in _SENTENCE.split(description)
+    )
 
 
 def levels_above(candidate: SeniorityLevel, role: SeniorityLevel) -> int:
@@ -55,7 +76,8 @@ def levels_above(candidate: SeniorityLevel, role: SeniorityLevel) -> int:
     return max(0, _ORDER.index(role) - _ORDER.index(candidate))
 
 
-def _required_years(description: str) -> int:
+def required_years(description: str) -> int:
+    """The least years of experience a posting asks for; 0 when it states none."""
     # Most postings state no years, and splitting sentences is slow over a corpus.
     if not _MENTIONS_YEARS.search(description) or _BEGINNERS_WELCOME.search(description):
         return 0

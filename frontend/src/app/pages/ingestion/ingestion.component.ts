@@ -1,5 +1,5 @@
 import { Component, OnInit, inject } from '@angular/core';
-import { DatePipe, DecimalPipe } from '@angular/common';
+import { DecimalPipe, formatDate } from '@angular/common';
 import { CompanyLinkComponent } from '@core/components/company-link';
 import { PaginatorComponent } from '@core/components/paginator';
 import { SortableHeaderDirective } from '@core/components/sortable-header';
@@ -7,10 +7,14 @@ import { FeedbackKind } from '@core/contracts/feedback-kind.model';
 import { JobFilters } from '@core/contracts/job-filters.model';
 import { NormalizedJob } from '@core/contracts/normalized-job.model';
 import { SourceHealth } from '@core/contracts/source-capability.model';
+import { daysSince } from '@core/utils/days-since';
+import { relativeAge } from '@core/utils/relative-age';
 import { scoreClass } from '@core/utils/score-class';
+import { environment } from '@env/environment';
 import { FeedbackControlsComponent } from './components/feedback-controls/feedback-controls.component';
 import { JobDetailPanelComponent } from './components/job-detail-panel/job-detail-panel.component';
 import { JobFiltersComponent } from './components/job-filters/job-filters.component';
+import { JobLevelComponent } from './components/job-level/job-level.component';
 import { PreferenceTuningComponent } from './components/preference-tuning/preference-tuning.component';
 import { IngestionStore, IngestionTab } from './ingestion.store';
 
@@ -32,7 +36,7 @@ type MobilityKind = 'standard' | 'pathway' | 'move';
     PaginatorComponent,
     JobFiltersComponent,
     JobDetailPanelComponent,
-    DatePipe,
+    JobLevelComponent,
     DecimalPipe,
     FeedbackControlsComponent,
     PreferenceTuningComponent,
@@ -64,6 +68,7 @@ export class IngestionComponent implements OnInit {
 
   loading = this.store.loading;
   fetching = this.store.fetching;
+  scoring = this.store.scoring;
   revalidating = this.store.revalidating;
   revalidateNotice = this.store.revalidateNotice;
   fetchNotice = this.store.fetchNotice;
@@ -89,8 +94,8 @@ export class IngestionComponent implements OnInit {
     this.store.switchTab(tab);
   }
 
-  loadJobs(rescore = true): void {
-    this.store.loadJobs(rescore);
+  loadJobs(): void {
+    this.store.loadJobs();
   }
 
   fetchJobs(): void {
@@ -202,6 +207,24 @@ export class IngestionComponent implements OnInit {
 
   connectionsCount(jobId: string): number | undefined {
     return this.store.connectionsCount(jobId);
+  }
+
+  protected readonly relativeAge = relativeAge;
+
+  isOld(job: NormalizedJob): boolean {
+    return (daysSince(job.posted_date) ?? 0) >= environment.stalePostingDays;
+  }
+
+  postedTitle(job: NormalizedJob): string {
+    if (!job.posted_date) return 'The posting has no date';
+    const posted = formatDate(job.posted_date, 'mediumDate', 'en-US');
+    return this.isOld(job) ? `${posted}. Check that it is still open before applying.` : posted;
+  }
+
+  /** How many people applied, on the boards that publish it. */
+  applicants(job: NormalizedJob): number | null {
+    const count = job.source_metadata?.['applicants'];
+    return typeof count === 'number' ? count : null;
   }
 
   mobilityKind(job: NormalizedJob): MobilityKind {

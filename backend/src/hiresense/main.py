@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import threading
 from contextlib import asynccontextmanager
 
 import httpx
@@ -51,6 +52,7 @@ from hiresense.identity.api import router as auth_router
 from hiresense.inbox.api import router as inbox_router
 from hiresense.inbox.domain.signal_state import SignalState
 from hiresense.ingestion.api import router as ingestion_router
+from hiresense.ingestion.domain.job_signals import warm_job_signals
 from hiresense.interview.api import pitch_router
 from hiresense.interview.api import router as interview_router
 from hiresense.interview.domain import (
@@ -97,6 +99,16 @@ def create_app() -> FastAPI:
                 runner.start()
             except Exception:  # noqa: BLE001 - scheduler must not block boot
                 logging.getLogger(__name__).exception("Scheduler failed to start")
+        # Daemon thread: it must delay neither startup nor shutdown.
+        threading.Thread(
+            target=warm_job_signals,
+            args=(
+                app.state.ingestion.get_job_query().list_jobs,
+                app.state.ingestion.get_portal_scanner().list_jobs,
+            ),
+            name="warm-job-signals",
+            daemon=True,
+        ).start()
         yield
         if settings.scheduler_enabled and runner is not None:
             try:

@@ -23,6 +23,9 @@ class JobListCriteria:
     company: str | None = None
     date_from: datetime | None = None
     date_to: datetime | None = None
+    # Age limit: drops jobs posted before this. Unlike date_from, a job with no
+    # posted date passes, because its age is unknown rather than too old.
+    oldest_posted: datetime | None = None
 
     def matches(self, job: NormalizedJob) -> bool:
         """In-memory equivalent of the SQL predicates (used by the in-memory repo)."""
@@ -42,5 +45,8 @@ class JobListCriteria:
         if date_from is not None and (posted is None or posted < date_from):
             return False
         if date_to is not None and (posted is None or posted > date_to):
+            return False
+        oldest_posted = as_utc(self.oldest_posted)
+        if oldest_posted is not None and posted is not None and posted < oldest_posted:
             return False
         return True

@@ -55,6 +55,10 @@ class InMemoryJobsRepository:
         updates: dict = {}
         if reopened:
             updates["status"] = "open"
+        if job.posted_date is not None:
+            updates["posted_date"] = job.posted_date
+        if job.source_metadata:
+            updates["source_metadata"] = dict(job.source_metadata)
         if changed:
             updates.update(
                 {

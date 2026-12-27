@@ -1,4 +1,5 @@
 import { JobVerdict } from '@core/contracts/job-verdict.model';
+import { SeniorityLevel } from '@core/contracts/seniority-level.model';
 
 export type OpportunityType =
   | 'internship'
@@ -85,5 +86,10 @@ export interface NormalizedJob {
   relocation_reasons?: string[];
   requires_existing_work_authorization?: boolean | null;
   visa_sponsorship_available?: boolean | null;
+  /** Level the role is for; null when the posting does not say. */
+  role_level?: SeniorityLevel | null;
+  min_years_experience?: number | null;
+  /** Levels above the candidate's own (0 = within reach); null when unknown. */
+  levels_above_candidate?: number | null;
   status?: 'open' | 'closed';
 }

@@ -73,12 +73,17 @@ class IngestionSettings(BaseSettings):
     # 0 disables the pass.
     ingestion_match_scoring_window: int = 100
 
-    # Hide job listings whose posted_date is older than this many days (stale /
-    # re-surfaced postings — e.g. WeWorkRemotely keeps the original RSS pubDate
-    # while the site shows a bumped date). Jobs with no posted_date are never
-    # hidden (unknown age). Override per request with ?max_age_days=. Default 0
-    # disables the filter; the shipped .env sets 365 (hide > 1 year old).
-    ingestion_max_job_age_days: int = 0
+    # Hide (and never score) job-board listings posted more than this many days
+    # ago. Technical roles take roughly two months to fill, so an aggregator copy
+    # still up after 90 days is more likely abandoned than open. Jobs with no
+    # posted date are never hidden (unknown age). Override per request with
+    # ?max_age_days=. 0 disables.
+    ingestion_max_job_age_days: int = Field(default=90, ge=0, le=3650)
+
+    # The same limit for jobs read from a company's own careers portal. Looser,
+    # because the company itself still lists the role and removed ones are closed
+    # by the scan. 0 disables.
+    ingestion_max_portal_job_age_days: int = Field(default=180, ge=0, le=3650)
 
     # Ingestion cooldown (seconds between manual triggers)
     ingestion_cooldown_seconds: int = 300

@@ -174,3 +174,13 @@ def test_greenhouse_supports_snapshot_closure() -> None:
         timeout=10.0,
     )
     assert adapter.supports_snapshot_closure() is True
+
+
+def test_greenhouse_posted_date_is_when_the_job_was_first_published() -> None:
+    raw = RawJobListing(
+        source="greenhouse",
+        source_id="4001",
+        raw_data={**SAMPLE_JOB, "first_published": "2025-02-10T10:00:00-05:00"},
+    )
+
+    assert GreenhouseNormalizer().normalize(raw)["posted_date"] == "2025-02-10T10:00:00-05:00"

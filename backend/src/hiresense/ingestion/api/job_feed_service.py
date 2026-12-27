@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 from datetime import datetime
 from typing import Any, Literal
 
@@ -22,6 +23,7 @@ from hiresense.ingestion.domain.job_scorer import (
 from hiresense.ingestion.domain.job_signals import read_job_signals
 from hiresense.ingestion.domain.job_sort import sort_jobs
 from hiresense.ingestion.domain.models import NormalizedJob
+from hiresense.ingestion.domain.oldest_posted_cutoff import oldest_posted_cutoff
 from hiresense.ingestion.domain.opportunity import InternationalPathway, OpportunityType
 from hiresense.ingestion.domain.portal_scanner import PortalScanner
 from hiresense.ingestion.domain.quick_match_result import QuickMatchResult
@@ -31,6 +33,7 @@ from hiresense.ingestion.domain.score_change_filter import changed_score_updates
 from hiresense.ingestion.domain.semantic_pre_ranker import SemanticPreRanker
 from hiresense.ingestion.domain.semantic_scoring_service import SemanticScoringService
 from hiresense.ingestion.domain.seniority import SeniorityLevel
+from hiresense.ingestion.domain.with_role_level import with_role_level
 from hiresense.ingestion.ports.h1b_employer_index import H1bEmployerIndexPort
 from hiresense.ingestion.ports.jobs_repository import ScoreUpdate
 from hiresense.matching.domain.deep_analysis_result import DeepAnalysisResult
@@ -214,8 +217,12 @@ class JobFeedService:
             can_score = getattr(self._quick_scoring, "can_score", False)
             margin = settings.ingestion_rough_score_margin if can_score else 0.0
             rough_min_score = max(0.0, default_min_score - margin)
+        # A company's own careers page is better evidence that a role is still open
+        # than an aggregator's copy, so the two buckets have separate limits.
+        board_max_age = portal_max_age = max_age_days or 0
         if max_age_days is None and settings is not None:
-            max_age_days = settings.ingestion_max_job_age_days
+            board_max_age = settings.ingestion_max_job_age_days
+            portal_max_age = settings.ingestion_max_portal_job_age_days
         # Clamp page_size to the configured cap (bounds per-request memory and
         # quick-scoring cost). The cap lives in settings, so it can't be a static
         # Query(le=) bound.
@@ -233,21 +240,27 @@ class JobFeedService:
             date_from=date_from,
             date_to=date_to,
         )
+        board_criteria = dataclasses.replace(
+            criteria, oldest_posted=oldest_posted_cutoff(board_max_age)
+        )
+        portal_criteria = dataclasses.replace(
+            criteria, oldest_posted=oldest_posted_cutoff(portal_max_age)
+        )
         # Corpus load + score persists below run sync SQLAlchemy sessions; offload
         # to worker threads so they don't block the event loop. The combined feed
         # deliberately loads both buckets before consolidation: that is the only
         # path where an aggregator listing and the company's ATS listing can meet.
         if tab == "all":
             board_jobs, portal_jobs = await asyncio.gather(
-                asyncio.to_thread(self._job_query.list_jobs, criteria),
-                asyncio.to_thread(self._scanner.list_jobs, criteria),
+                asyncio.to_thread(self._job_query.list_jobs, board_criteria),
+                asyncio.to_thread(self._scanner.list_jobs, portal_criteria),
             )
         elif tab == "boards":
-            board_jobs = await asyncio.to_thread(self._job_query.list_jobs, criteria)
+            board_jobs = await asyncio.to_thread(self._job_query.list_jobs, board_criteria)
             portal_jobs = []
         else:
             board_jobs = []
-            portal_jobs = await asyncio.to_thread(self._scanner.list_jobs, criteria)
+            portal_jobs = await asyncio.to_thread(self._scanner.list_jobs, portal_criteria)
         bucket_by_job_id: dict[str, Literal["boards", "portals"]] = {
             job.id: "boards" for job in board_jobs
         }
@@ -543,6 +556,8 @@ class JobFeedService:
         # visible because there is no profile-dependent value to compare.
         if min_score is not None:
             result.jobs = [job for job in result.jobs if meets_min_score(job, params)]
+
+        result.jobs = [with_role_level(job, candidate_level) for job in result.jobs]
 
         # "You know someone here" badge data: one GROUP BY over the visible page's
         # companies. Contacts never enter prompts — this is a display-only count.

@@ -74,6 +74,8 @@ class JobSourcesSettings(BaseSettings):
     ziprecruiter_country: str = ""
     ziprecruiter_remote_only: bool = False
     ziprecruiter_page_limit: int = 6
+    # How long to leave the server alone after it refuses a request (401/403/429).
+    ziprecruiter_refusal_cooldown_minutes: int = 360
 
     # CrunchBoard official RSS (latest-window feed).
     crunchboard_rss_url: str = "https://www.crunchboard.com/jobs.rss"

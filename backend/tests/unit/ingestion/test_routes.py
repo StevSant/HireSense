@@ -1056,6 +1056,7 @@ async def test_cold_cache_source_champions_rank_globally() -> None:
     app.state.settings = SimpleNamespace(
         ingestion_min_match_score=0.0,
         ingestion_max_job_age_days=0,
+        ingestion_max_portal_job_age_days=0,
         ingestion_max_page_size=100,
         ingestion_source_champions_per_source=2,
         # 0 keeps this test exercising the per-source champion path in isolation;
@@ -1159,6 +1160,7 @@ async def test_scoring_window_lifts_a_job_no_page_or_champion_pass_would_reach()
     app.state.settings = SimpleNamespace(
         ingestion_min_match_score=0.0,
         ingestion_max_job_age_days=0,
+        ingestion_max_portal_job_age_days=0,
         ingestion_max_page_size=100,
         ingestion_source_champions_per_source=2,
         ingestion_match_scoring_window=10,

@@ -5,6 +5,7 @@ from typing import Any
 
 from hiresense.ingestion.domain.html_stripper import strip_html
 from hiresense.ingestion.domain.models import RawJobListing
+from hiresense.ingestion.domain.normalizers.getonboard_places import required_places
 from hiresense.ingestion.domain.seniority import SeniorityLevel
 
 # Ids from the public /seniorities endpoint: no experience, Junior, Semi Senior,
@@ -59,8 +60,10 @@ class GetOnBoardNormalizer:
         countries = attrs.get("countries", []) or []
         remote = attrs.get("remote", False)
         remote_modality_raw = (attrs.get("remote_modality") or "").lower()
-        # Getonbrd uses: "remote_local" (fully remote), "hybrid", "in_office".
-        # Normalise to the three values the filter reasons about.
+        # Getonbrd uses "fully_remote" (from anywhere), "remote_local" (remote, but
+        # only for residents of certain countries), "hybrid" and "no_remote".
+        # Normalise to the three values the filter reasons about; the country
+        # restriction is kept in `countries`.
         if remote and remote_modality_raw != "hybrid":
             remote_modality = "remote"
         elif remote_modality_raw == "hybrid":
@@ -68,10 +71,15 @@ class GetOnBoardNormalizer:
         else:
             remote_modality = "on_site"
         clean_countries = [c for c in countries if c and c.lower() != "remote"]
+        place_names = clean_countries
+        if remote_modality_raw == "remote_local" and not clean_countries:
+            places = required_places(attrs)
+            clean_countries = list(places.countries)
+            place_names = list(places.names)
         if remote_modality == "remote" and not clean_countries:
             location = "Remote"
         elif remote_modality == "remote":
-            location = f"{', '.join(clean_countries)} (Remote)"
+            location = f"{', '.join(place_names)} (Remote)"
         elif remote_modality == "hybrid":
             location = f"{', '.join(clean_countries)} (Hybrid)" if clean_countries else "Hybrid"
         else:

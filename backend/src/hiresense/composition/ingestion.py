@@ -321,7 +321,7 @@ def build_ingestion(
     # Job lookups / score persistence for the boards bucket. Shares the very
     # same repository instance as the orchestrator, so every other context can
     # read the corpus without holding the orchestrator itself.
-    job_query = JobQueryService(repository=boards_jobs_repo)
+    job_query = JobQueryService(repository=boards_jobs_repo, lookup_fallback=portals_jobs_repo)
 
     # URL-probe revalidation sweep for the boards bucket. Snapshot sources
     # (portals) get disappearance-based closure during ingestion, so the sweep

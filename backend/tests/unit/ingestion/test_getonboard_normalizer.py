@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from hiresense.ingestion.domain.can_apply_from import can_apply_from
 from hiresense.ingestion.domain.job_scorer import score_job_against_skills
 from hiresense.ingestion.domain.models import NormalizedJob, RawJobListing
 from hiresense.ingestion.domain.normalizers import GetOnBoardNormalizer
@@ -105,3 +106,88 @@ def test_named_tags_are_kept_and_numeric_ids_dropped() -> None:
     raw.raw_data["relationships"] = {"tags": {"data": [{"id": "python"}, {"id": "1694"}]}}
 
     assert GetOnBoardNormalizer().normalize(raw)["skills"] == ["python"]
+
+
+def _place(place_id: str, name: str) -> dict:
+    return {"id": place_id, "attributes": {"name": name}}
+
+
+def _live_remote_local(tenants: list[dict], regions: list[dict]) -> NormalizedJob:
+    """The live API says only "Remote" in ``countries`` for restricted jobs."""
+    out = GetOnBoardNormalizer().normalize(
+        _raw(
+            {
+                "title": "AI Engineer",
+                "company_name": "acme",
+                "remote": True,
+                "remote_modality": "remote_local",
+                "countries": ["Remote"],
+                "location_tenants": {"data": tenants},
+                "location_regions": {"data": regions},
+            }
+        )
+    )
+    return NormalizedJob(id="1", source="getonboard", source_type="api", **out)
+
+
+def test_remote_local_reads_the_allowed_countries_from_the_tenants() -> None:
+    job = _live_remote_local([_place("chile", "Chile"), _place("peru", "Perú")], [])
+
+    assert job.remote_modality == "remote"
+    assert job.countries == ["Chile", "Peru"]
+    assert job.location == "Chile, Peru (Remote)"
+    assert can_apply_from(job, "Peru")
+    assert not can_apply_from(job, "Ecuador")
+
+
+def test_remote_local_region_covers_its_countries_but_shows_its_name() -> None:
+    job = _live_remote_local([_place("mexico", "Mexico")], [_place("south_america", "Sudamérica")])
+
+    assert job.location == "Mexico, South America (Remote)"
+    assert can_apply_from(job, "Ecuador")
+    assert can_apply_from(job, "Mexico")
+    assert not can_apply_from(job, "Spain")
+
+
+def test_remote_local_unknown_region_still_restricts_the_job() -> None:
+    job = _live_remote_local([], [_place("europe", "Europe")])
+
+    assert job.location == "Europe (Remote)"
+    assert not can_apply_from(job, "Ecuador")
+
+
+def test_remote_local_with_unnamed_places_stays_plain_remote() -> None:
+    job = _live_remote_local([{"id": 24, "type": "tenant"}], [])
+
+    assert job.location == "Remote"
+    assert job.countries == []
+
+
+def test_fully_remote_is_open_to_any_country() -> None:
+    out = GetOnBoardNormalizer().normalize(
+        _raw(
+            {
+                "title": "Dev",
+                "company_name": "acme",
+                "remote": True,
+                "remote_modality": "fully_remote",
+                "countries": ["Remote"],
+            }
+        )
+    )
+
+    assert out["location"] == "Remote"
+    assert out["countries"] == []
+
+
+def test_remote_local_country_names_are_english_whatever_the_api_says() -> None:
+    job = _live_remote_local(
+        [
+            _place("brasil", "Brasil"),
+            _place("dominican_republic", "República Dominicana"),
+            _place("panama", "Panamá"),
+        ],
+        [],
+    )
+
+    assert job.countries == ["Brazil", "Dominican Republic", "Panama"]

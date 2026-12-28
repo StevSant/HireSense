@@ -12,6 +12,9 @@ from hiresense.shared.kernel.value_objects import SourceType
 logger = logging.getLogger(__name__)
 
 MAX_PAGES = 10
+# Without these the API returns only numeric ids: an unnamed company, and no way
+# to tell which countries a "remote_local" job is limited to.
+EXPANDED_RELATIONS = '["company","location_tenants","location_regions"]'
 DEFAULT_PROFILE_CHAR_LIMIT = 1500
 
 
@@ -200,7 +203,7 @@ class GetOnBoardAdapter:
             params: dict[str, str] = {
                 "per_page": "100",
                 "page": str(page),
-                "expand": '["company"]',
+                "expand": EXPANDED_RELATIONS,
                 **extra_params,
             }
             response = await self._http.get(url, params=params)

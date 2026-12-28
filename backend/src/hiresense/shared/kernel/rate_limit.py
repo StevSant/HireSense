@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 import threading
 import time
 from collections import deque
@@ -40,6 +41,20 @@ class SlidingWindowRateLimiter:
                 return False
             events.append(now)
             return True
+
+    def retry_after(self, key: str) -> int:
+        """Whole seconds until `key` may try again; 0 when it may try now."""
+        now = time.monotonic()
+        with self._lock:
+            events = self._events.get(key)
+            if events is None or len(events) < self._max:
+                return 0
+            return max(0, math.ceil(events[0] + self._window - now))
+
+    def reset(self, key: str) -> None:
+        """Forget every request recorded for `key`."""
+        with self._lock:
+            self._events.pop(key, None)
 
     def _sweep_idle_keys(self, now: float, cutoff: float) -> None:
         """Drop keys whose most recent request predates the window.

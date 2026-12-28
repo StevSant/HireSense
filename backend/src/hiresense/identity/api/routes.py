@@ -10,6 +10,7 @@ from hiresense.identity.api.cookies import (
     set_session_cookie,
 )
 from hiresense.identity.api.dependencies import (
+    clear_login_attempts,
     enforce_login_rate_limit,
     get_auth_service,
     get_current_user,
@@ -41,6 +42,7 @@ async def login(
     token = auth_service.login(body.username, body.password)
     if token is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid credentials")
+    clear_login_attempts(request)
     # Primary session transport: the httpOnly cookie (XSS can't read it). The
     # token is also returned in the body so API tooling/tests can use the
     # `Authorization: Bearer` fallback the auth dependency still accepts.

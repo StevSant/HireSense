@@ -66,3 +66,32 @@ async def test_login_not_limited_when_login_limiter_absent() -> None:
         for _ in range(6):
             resp = await c.post("/auth/login", json={"username": _USERNAME, "password": _PASSWORD})
             assert resp.status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_successful_login_clears_earlier_failures() -> None:
+    limiter = SlidingWindowRateLimiter(max_requests=3, window_seconds=900.0)
+    app = _build_app(login_limiter=limiter, generic_limiter=None)
+    wrong = {"username": _USERNAME, "password": "wrong"}
+    right = {"username": _USERNAME, "password": _PASSWORD}
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as c:
+        # Two typos and then the right password, twice over: without the reset
+        # the second round would hit the limit of 3.
+        for _ in range(2):
+            for _ in range(2):
+                assert (await c.post("/auth/login", json=wrong)).status_code == 401
+            assert (await c.post("/auth/login", json=right)).status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_correct_password_is_still_refused_while_locked_out() -> None:
+    limiter = SlidingWindowRateLimiter(max_requests=2, window_seconds=900.0)
+    app = _build_app(login_limiter=limiter, generic_limiter=None)
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as c:
+        for _ in range(2):
+            await c.post("/auth/login", json={"username": _USERNAME, "password": "wrong"})
+        locked = await c.post("/auth/login", json={"username": _USERNAME, "password": _PASSWORD})
+
+    assert locked.status_code == 429

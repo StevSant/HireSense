@@ -63,6 +63,10 @@ def get_current_user(
     return _authenticate(request, credentials, auth_service)
 
 
+def _client_key(request: Request) -> str:
+    return request.client.host if request.client else "unknown"
+
+
 def _enforce_rate_limit(request: Request, state_attr: str, detail: str) -> None:
     """Apply a per-client-IP sliding-window limiter wired on app.state.
 
@@ -72,12 +76,12 @@ def _enforce_rate_limit(request: Request, state_attr: str, detail: str) -> None:
     limiter = getattr(request.app.state, state_attr, None)
     if limiter is None:
         return
-    key = request.client.host if request.client else "unknown"
+    key = _client_key(request)
     if not limiter.allow(key):
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail=detail,
-            headers={"Retry-After": str(int(limiter.window_seconds))},
+            headers={"Retry-After": str(limiter.retry_after(key))},
         )
 
 
@@ -95,6 +99,17 @@ def enforce_login_rate_limit(request: Request) -> None:
     LOGIN_RATE_LIMIT_ENABLED=false).
     """
     _enforce_rate_limit(request, "login_rate_limiter", "Too many login attempts")
+
+
+def clear_login_attempts(request: Request) -> None:
+    """Forget a client's login attempts once it proves it knows the password.
+
+    Attempts are counted before the password is checked, so parallel guesses
+    can't slip past the limit; clearing them here means only failures add up.
+    """
+    limiter = getattr(request.app.state, "login_rate_limiter", None)
+    if limiter is not None:
+        limiter.reset(_client_key(request))
 
 
 def require_admin(

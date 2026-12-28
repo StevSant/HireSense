@@ -1,9 +1,19 @@
 import { HttpErrorResponse } from '@angular/common/http';
 
+/** The server's Retry-After wait in words, e.g. "2 minutes". */
+function retryDelay(err: HttpErrorResponse): string {
+  const seconds = Number(err.headers.get('Retry-After'));
+  if (!(seconds > 0)) {
+    return 'a few minutes';
+  }
+  const minutes = Math.ceil(seconds / 60);
+  return minutes === 1 ? '1 minute' : `${minutes} minutes`;
+}
+
 /**
  * Message mapping for a failed sign-in. Every failure used to render as
  * "Invalid credentials", which hid the cases that have nothing to do with the
- * password: 429 from the login rate limiter (5 attempts / 15 min), 503 when the
+ * password: 429 from the login rate limiter, 503 when the
  * backend has no admin credentials configured, 408 from the timeout
  * interceptor, and status 0 when the API is unreachable. Unmapped statuses fall
  * back to the server's `detail`, then to the status itself, so a surprising
@@ -21,7 +31,7 @@ export function mapLoginError(err: unknown): string {
     case 408:
       return 'The server took too long to respond. Try again.';
     case 429:
-      return 'Too many login attempts — wait a few minutes and try again.';
+      return `Too many failed attempts — try again in ${retryDelay(err)}.`;
     case 503:
       return 'Sign-in is not configured on the server.';
     default:

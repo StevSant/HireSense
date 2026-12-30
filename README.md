@@ -312,6 +312,15 @@ hardcoded URLs, keys, or thresholds. `APP_MODE` sets a bundle of defaults:
 Supported job sources, capabilities, import fallbacks, and troubleshooting:
 [`docs/job-sources.md`](docs/job-sources.md).
 
+#### Try ingestion with a US sample
+
+Append `thejobsapi` to `ENABLED_JOB_SOURCES` in `backend/.env` and restart the backend.
+Fetch Jobs reads one page from [The Jobs API daily US sample](https://api.thejobsapi.com/v1/demo/jobs?limit=1).
+No account or key is needed. The source is off by default. Set `THEJOBSAPI_LIMIT`
+(1–100, default 25) to cap the page size. `THEJOBSAPI_BASE_URL` defaults to
+`https://api.thejobsapi.com`. This feed is for trying ingestion. A job disappearing
+from the sample does not mean it closed.
+
 ## 🤝 Contributing
 
 Contributions are welcome! HireSense follows a spec → plan → implement flow:
@@ -331,12 +340,3 @@ place to start.
 ## 📄 License
 
 Released under the [MIT License](LICENSE).
-
-### Try ingestion with a US sample
-
-Append `thejobsapi` to `ENABLED_JOB_SOURCES` in `backend/.env` and restart the backend.
-Fetch Jobs reads one page from [The Jobs API daily US sample](https://api.thejobsapi.com/v1/demo/jobs?limit=1).
-No account or key is needed. The source is off by default. Set `THEJOBSAPI_LIMIT`
-(1–100, default 25) to cap the page size. `THEJOBSAPI_BASE_URL` defaults to
-`https://api.thejobsapi.com`. This feed is for trying ingestion. A job disappearing
-from the sample does not mean it closed.

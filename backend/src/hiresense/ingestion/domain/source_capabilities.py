@@ -93,7 +93,7 @@ SOURCE_CAPABILITY_REGISTRY: dict[str, SourceCapabilities] = {
         integration="official_api",
         apply_access_note="Application steps depend on the original job board.",
         limitations="Daily US sample only. Missing jobs may still be open.",
-        closure_strategy="none",
+        closure_strategy="url_probe",
     ),
     "remotive": SourceCapabilities(
         source="remotive",

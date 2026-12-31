@@ -31,6 +31,7 @@ from hiresense.ingestion.adapters import (
     RecruiteeAdapter,
     RemotiveAdapter,
     SmartRecruitersAdapter,
+    TheJobsApiAdapter,
     TheMuseAdapter,
     ThoughtworksAdapter,
     WellfoundAdapter,
@@ -77,6 +78,7 @@ from hiresense.ingestion.domain.normalizers import (
     RecruiteeNormalizer,
     RemotiveNormalizer,
     SmartRecruitersNormalizer,
+    TheJobsApiNormalizer,
     TheMuseNormalizer,
     ThoughtworksNormalizer,
     WellfoundNormalizer,
@@ -122,6 +124,11 @@ def build_ingestion(
         if source_name == "remotive":
             sources.append(RemotiveAdapter(http_client=http_client, base_url=s.remotive_api_url))
             normalizers["remotive"] = RemotiveNormalizer()
+        elif source_name == "thejobsapi":
+            sources.append(
+                TheJobsApiAdapter(http_client, s.thejobsapi_base_url, s.thejobsapi_limit)
+            )
+            normalizers["thejobsapi"] = TheJobsApiNormalizer()
         elif source_name == "csv":
             sources.append(CSVImportAdapter(import_dir=s.csv_import_dir))
             normalizers["csv"] = CSVNormalizer()

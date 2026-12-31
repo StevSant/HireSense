@@ -1,8 +1,12 @@
+from pydantic import Field
 from pydantic_settings import BaseSettings
 
 
 class JobSourcesSettings(BaseSettings):
     """Per-board job-source API URLs, credentials, and category filters."""
+
+    thejobsapi_base_url: str = "https://api.thejobsapi.com"
+    thejobsapi_limit: int = Field(default=25, ge=1, le=100)
 
     # Job source URLs
     remotive_api_url: str = "https://remotive.com/api/remote-jobs"

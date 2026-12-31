@@ -26,6 +26,7 @@ from hiresense.ingestion.adapters.structured_import import (
     WellfoundAdapter,
 )
 from hiresense.ingestion.adapters.the_muse import TheMuseAdapter
+from hiresense.ingestion.adapters.thejobsapi import TheJobsApiAdapter
 from hiresense.ingestion.adapters.thoughtworks_adapter import ThoughtworksAdapter
 from hiresense.ingestion.adapters.weworkremotely import WeWorkRemotelyAdapter
 from hiresense.ingestion.adapters.workable_adapter import WorkableAdapter
@@ -56,6 +57,7 @@ __all__ = [
     "LinkedInAdapter",
     "MonsterAdapter",
     "RecruiteeAdapter",
+    "TheJobsApiAdapter",
     "RemotiveAdapter",
     "SmartRecruitersAdapter",
     "TheMuseAdapter",

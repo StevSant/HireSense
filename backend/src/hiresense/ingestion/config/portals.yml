@@ -184,6 +184,68 @@ portals:
     board_id: asana
     categories: [general]
 
+  # --- Europe: postings mention visa or relocation help (verified board_ids) ---
+  # Support varies by role, so check each posting.
+  - name: N26
+    platform: greenhouse
+    board_id: n26
+    categories: [europe, relocation, fintech]
+
+  - name: Wallapop
+    platform: greenhouse
+    board_id: wallapop
+    categories: [europe, relocation, general]
+
+  - name: IMC
+    platform: greenhouse
+    board_id: imc
+    categories: [europe, relocation, fintech]
+
+  - name: Adyen
+    platform: greenhouse
+    board_id: adyen
+    categories: [europe, relocation, fintech]
+
+  - name: SumUp
+    platform: greenhouse
+    board_id: sumup
+    categories: [europe, relocation, fintech]
+
+  - name: Raisin
+    platform: greenhouse
+    board_id: raisin
+    categories: [europe, relocation, fintech]
+
+  - name: HelloFresh
+    platform: greenhouse
+    board_id: hellofresh
+    categories: [europe, relocation, general]
+
+  - name: JetBrains
+    platform: greenhouse
+    board_id: jetbrains
+    categories: [europe, relocation, dev-platforms]
+
+  - name: Preply
+    platform: ashby
+    board_id: preply
+    categories: [europe, relocation, general]
+
+  - name: Perk
+    platform: ashby
+    board_id: perk
+    categories: [europe, relocation, general]
+
+  - name: Doctolib
+    platform: ashby
+    board_id: doctolib
+    categories: [europe, relocation, general]
+
+  - name: GetYourGuide
+    platform: ashby
+    board_id: getyourguide
+    categories: [europe, relocation, general]
+
   # --- Workday (public careers URL) ---
   - name: Visa
     platform: workday

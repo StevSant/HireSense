@@ -8,6 +8,7 @@ from hiresense.ingestion.domain.models import NormalizedJob
 # field token -> NormalizedJob attribute
 _ATTR: dict[str, str] = {
     "match": "match_score",
+    "relocation": "relocation_score",
     "posted": "posted_date",
     "title": "title",
     "company": "company",

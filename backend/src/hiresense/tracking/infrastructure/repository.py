@@ -78,13 +78,16 @@ class TrackingRepository(SqlRepository):
             )
             session.add(row)
             session.flush()  # assign row.id before writing the seed history row
-            session.add(
-                ApplicationStatusHistoryOrm(
-                    application_id=row.id,
-                    from_status=None,
-                    to_status=row.status,
-                )
+            history = ApplicationStatusHistoryOrm(
+                application_id=row.id,
+                from_status=None,
+                to_status=row.status,
             )
+            if row.applied_at is not None:
+                # Sent before it was tracked: follow-up reminders and the funnel
+                # count from the day it was sent, not the day it was recorded.
+                history.changed_at = row.applied_at
+            session.add(history)
             session.commit()
             session.refresh(row)
             return _to_domain(row)

@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any
 
 from hiresense.profile.domain.apply_prefill import build_prefill
 from hiresense.profile.domain.apply_profile import ApplyProfile
+from hiresense.profile.domain.career_facts import render_career_facts
 from hiresense.profile.domain.contact_info import ContactInfo
 from hiresense.profile.domain.latex_parser import LaTeXParser, ParsedCV
 from hiresense.profile.domain.models import CandidateProfile, CVSection
@@ -238,6 +239,7 @@ class ProfileService:
             summary=summary,
             skills=list(profile.skills or []),
             raw_tex=profile.raw_tex or "",
+            career_facts=render_career_facts(profile.apply_profile),
         )
 
     def get_contact_info(self, language: str) -> ContactInfo | None:

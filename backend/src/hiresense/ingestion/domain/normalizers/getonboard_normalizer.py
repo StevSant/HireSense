@@ -5,6 +5,31 @@ from typing import Any
 
 from hiresense.ingestion.domain.html_stripper import strip_html
 from hiresense.ingestion.domain.models import RawJobListing
+from hiresense.ingestion.domain.normalizers.getonboard_places import required_places
+from hiresense.ingestion.domain.seniority import SeniorityLevel
+
+# Ids from the public /seniorities endpoint: no experience, Junior, Semi Senior,
+# Senior and Expert.
+_LEVEL_BY_SENIORITY_ID = {
+    "1": SeniorityLevel.JUNIOR,
+    "2": SeniorityLevel.JUNIOR,
+    "3": SeniorityLevel.MID,
+    "4": SeniorityLevel.SENIOR,
+    "5": SeniorityLevel.LEAD,
+}
+
+
+def _stated_facts(attrs: dict[str, Any]) -> dict[str, Any]:
+    """The level and applicant count the board states, omitting what it does not."""
+    facts: dict[str, Any] = {}
+    seniority = (attrs.get("seniority") or {}).get("data") or {}
+    level = _LEVEL_BY_SENIORITY_ID.get(str(seniority.get("id")))
+    if level is not None:
+        facts["stated_level"] = level.value
+    applicants = attrs.get("applications_count")
+    if isinstance(applicants, int):
+        facts["applicants"] = applicants
+    return facts
 
 
 class GetOnBoardNormalizer:
@@ -35,8 +60,10 @@ class GetOnBoardNormalizer:
         countries = attrs.get("countries", []) or []
         remote = attrs.get("remote", False)
         remote_modality_raw = (attrs.get("remote_modality") or "").lower()
-        # Getonbrd uses: "remote_local" (fully remote), "hybrid", "in_office".
-        # Normalise to the three values the filter reasons about.
+        # Getonbrd uses "fully_remote" (from anywhere), "remote_local" (remote, but
+        # only for residents of certain countries), "hybrid" and "no_remote".
+        # Normalise to the three values the filter reasons about; the country
+        # restriction is kept in `countries`.
         if remote and remote_modality_raw != "hybrid":
             remote_modality = "remote"
         elif remote_modality_raw == "hybrid":
@@ -44,10 +71,15 @@ class GetOnBoardNormalizer:
         else:
             remote_modality = "on_site"
         clean_countries = [c for c in countries if c and c.lower() != "remote"]
+        place_names = clean_countries
+        if remote_modality_raw == "remote_local" and not clean_countries:
+            places = required_places(attrs)
+            clean_countries = list(places.countries)
+            place_names = list(places.names)
         if remote_modality == "remote" and not clean_countries:
             location = "Remote"
         elif remote_modality == "remote":
-            location = f"{', '.join(clean_countries)} (Remote)"
+            location = f"{', '.join(place_names)} (Remote)"
         elif remote_modality == "hybrid":
             location = f"{', '.join(clean_countries)} (Hybrid)" if clean_countries else "Hybrid"
         else:
@@ -99,4 +131,5 @@ class GetOnBoardNormalizer:
             "posted_date": posted_date,
             "remote_modality": remote_modality,
             "countries": clean_countries,
+            "source_metadata": _stated_facts(attrs),
         }

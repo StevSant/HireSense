@@ -7,6 +7,7 @@ from langchain_core.messages import HumanMessage
 from hiresense.admin.domain.resolved_config import ResolvedConfig
 from hiresense.admin.domain.test_result import TestResult
 from hiresense.admin.infrastructure.llm_factory import LLMFactory, UnsupportedProviderError
+from hiresense.shared.adapters.llm.message_text import message_text
 
 
 class LLMTestRunner:
@@ -36,5 +37,5 @@ class LLMTestRunner:
                 success=False, latency_ms=latency_ms, response_preview="", error=str(exc)[:500]
             )
         latency_ms = (time.perf_counter() - t0) * 1000.0
-        content = str(getattr(response, "content", "") or "")[:200]
+        content = message_text(getattr(response, "content", ""))[:200]
         return TestResult(success=True, latency_ms=latency_ms, response_preview=content, error=None)

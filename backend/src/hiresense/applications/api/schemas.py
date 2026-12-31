@@ -78,6 +78,9 @@ class GenerateOptimizationRequest(BaseModel):
 class GenerateCoverLetterRequest(BaseModel):
     cv_language: str = "en"
     tone: str = "professional"
+    # None uses the default template for cv_language, when one is set.
+    template_id: uuid.UUID | None = None
+    use_template: bool = True
 
 
 class ApplicationListItemResponse(BaseModel):

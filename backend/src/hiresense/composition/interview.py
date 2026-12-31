@@ -6,7 +6,7 @@ from typing import Any
 
 from hiresense.composition.shared_infra import SharedInfra
 from hiresense.interview.api.provider import InterviewProvider
-from hiresense.interview.domain import InterviewPrepService, StoryService
+from hiresense.interview.domain import InterviewPrepService, PitchCoachService, StoryService
 from hiresense.interview.infrastructure import StoryRepository
 
 
@@ -26,5 +26,6 @@ def build_interview(infra: SharedInfra, tracked: Callable[[str], Any]) -> Interv
     provider = InterviewProvider(
         story_service=story_service,
         interview_prep_service=interview_prep_service,
+        pitch_coach_service=PitchCoachService(llm=tracked("pitch_coach")),
     )
     return InterviewBuild(provider=provider, prep_service=interview_prep_service)

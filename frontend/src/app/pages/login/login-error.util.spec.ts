@@ -1,4 +1,4 @@
-import { HttpErrorResponse } from '@angular/common/http';
+import { HttpErrorResponse, HttpHeaders } from '@angular/common/http';
 import { describe, expect, it } from 'vitest';
 import { mapLoginError } from './login-error.util';
 
@@ -19,8 +19,20 @@ describe('mapLoginError', () => {
 
   it('distinguishes rate limiting from a bad password on 429', () => {
     expect(mapLoginError(httpError(429, 'Too many login attempts'))).toBe(
-      'Too many login attempts — wait a few minutes and try again.',
+      'Too many failed attempts — try again in a few minutes.',
     );
+  });
+
+  it.each([
+    ['45', '1 minute'],
+    ['61', '2 minutes'],
+  ])('says how long the lockout lasts when Retry-After is %s', (retryAfter, wait) => {
+    const err = new HttpErrorResponse({
+      status: 429,
+      headers: new HttpHeaders({ 'Retry-After': retryAfter }),
+    });
+
+    expect(mapLoginError(err)).toBe(`Too many failed attempts — try again in ${wait}.`);
   });
 
   it('reports an unconfigured server on 503', () => {

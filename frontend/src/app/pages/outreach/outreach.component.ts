@@ -36,6 +36,8 @@ export class OutreachComponent implements OnInit {
 
   contactName = this.store.contactName;
   channel = this.store.channel;
+  audience = this.store.audience;
+  videoUrl = this.store.videoUrl;
   message = this.store.message;
   generating = this.store.generating;
   composeNotice = this.store.composeNotice;

@@ -14,6 +14,7 @@ from hiresense.ingestion.domain.quick_scoring_service import QuickScoringService
 from hiresense.ingestion.domain.semantic_pre_ranker import SemanticPreRanker
 from hiresense.ingestion.domain.semantic_scoring_service import SemanticScoringService
 from hiresense.ingestion.domain.services import IngestionOrchestrator
+from hiresense.ingestion.ports.h1b_employer_index import H1bEmployerIndexPort
 from hiresense.ingestion.ports.job_history import JobHistoryPort
 from hiresense.matching.domain.deep_analysis_service import DeepAnalysisService
 from hiresense.network.api.dependencies import get_contacts_repository
@@ -22,6 +23,7 @@ from hiresense.portfolio.api.dependencies import get_portfolio_enrichment
 from hiresense.portfolio.domain import PortfolioEnrichmentService
 from hiresense.profile.api.dependencies import get_profile_service
 from hiresense.profile.domain import ProfileService
+from hiresense.tracking.domain import TrackingService
 
 
 def get_ingestion_orchestrator(request: Request) -> IngestionOrchestrator:
@@ -86,6 +88,17 @@ def get_job_history(request: Request) -> JobHistoryPort | None:
     return ingestion.get_job_history() if ingestion is not None else None
 
 
+def get_h1b_index(request: Request) -> H1bEmployerIndexPort | None:
+    ingestion = getattr(request.app.state, "ingestion", None)
+    return ingestion.get_h1b_index() if ingestion is not None else None
+
+
+def get_application_history(request: Request) -> TrackingService | None:
+    # Read from app.state: importing tracking's api package here would cycle.
+    tracking = getattr(request.app.state, "tracking", None)
+    return tracking.get_tracking_service() if tracking is not None else None
+
+
 def get_job_feed(
     request: Request,
     job_query: Annotated[JobQueryService, Depends(get_job_query)],
@@ -99,6 +112,8 @@ def get_job_feed(
     pre_ranker: Annotated[SemanticPreRanker | None, Depends(get_pre_ranker)],
     network_repo: Annotated[ContactsRepositoryPort | None, Depends(get_contacts_repository)],
     deep_analysis: Annotated[DeepAnalysisService | None, Depends(get_deep_analysis)],
+    h1b_index: Annotated[H1bEmployerIndexPort | None, Depends(get_h1b_index)],
+    application_history: Annotated[TrackingService | None, Depends(get_application_history)],
 ) -> JobFeedService:
     """Assemble the cross-context job-feed use case for one request.
 
@@ -118,4 +133,6 @@ def get_job_feed(
         network_repo=network_repo,
         deep_analysis=deep_analysis,
         settings=getattr(request.app.state, "settings", None),
+        h1b_index=h1b_index,
+        application_history=application_history,
     )

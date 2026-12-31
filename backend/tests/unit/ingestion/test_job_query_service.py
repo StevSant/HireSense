@@ -172,3 +172,27 @@ def test_shares_the_repository_it_is_given() -> None:
     repo.upsert(job)
 
     assert JobQueryService(repository=repo).get_job_by_id(job.id) is not None
+
+
+def test_lookups_by_id_find_jobs_in_the_fallback_bucket() -> None:
+    boards, portals = InMemoryJobsRepository(), InMemoryJobsRepository()
+    board_job, portal_job = _make_job("Board"), _make_job("Portal")
+    boards.upsert(board_job)
+    portals.upsert(portal_job)
+    service = JobQueryService(repository=boards, lookup_fallback=portals)
+
+    assert service.get_job_by_id(board_job.id) is not None
+    assert service.get_job_by_id(portal_job.id) is not None
+    assert service.get_job_by_id("unknown") is None
+    assert set(service.get_jobs_by_ids([board_job.id, portal_job.id, "unknown"])) == {
+        board_job.id,
+        portal_job.id,
+    }
+
+
+def test_listing_ignores_the_fallback_bucket() -> None:
+    portals = InMemoryJobsRepository()
+    portals.upsert(_make_job("Portal"))
+    service = JobQueryService(repository=InMemoryJobsRepository(), lookup_fallback=portals)
+
+    assert service.list_jobs() == []

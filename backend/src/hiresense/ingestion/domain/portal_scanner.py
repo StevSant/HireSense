@@ -16,6 +16,7 @@ from hiresense.ingestion.domain.job_list_criteria import JobListCriteria
 from hiresense.ingestion.domain.models import NormalizedJob
 from hiresense.ingestion.domain.normalizer import JobNormalizer
 from hiresense.ingestion.domain.portal_config import PortalEntry, PortalsConfig
+from hiresense.ingestion.domain.split_by_posting_age import split_by_posting_age
 from hiresense.ingestion.domain.upsert_result import UpsertResult
 from hiresense.ingestion.domain.work_authorization_facts import add_work_authorization_facts
 from hiresense.ingestion.ports import JobsRepositoryPort
@@ -59,6 +60,7 @@ class PortalScanner:
         history: JobHistoryRecorder | None = None,
         history_retention_days: int | None = None,
         source_concurrency: int = 8,
+        max_job_age_days: int = 0,
     ) -> None:
         self._config = config
         self._adapters = adapters
@@ -73,6 +75,8 @@ class PortalScanner:
         self._history = history
         self._history_retention_days = history_retention_days
         self._source_concurrency = max(1, source_concurrency)
+        # Listings posted longer ago than this are never saved. 0 disables.
+        self._max_job_age_days = max_job_age_days
 
     def list_jobs(self, criteria: JobListCriteria | None = None) -> list[NormalizedJob]:
         """Full corpus, or — given criteria — only rows matching the cheap
@@ -148,6 +152,31 @@ class PortalScanner:
 
         return portal, adapter, normalizer, effective_platform, source_type, raw_jobs
 
+    @staticmethod
+    def _normalize(
+        raw: Any,
+        portal: PortalEntry,
+        normalizer: Any,
+        effective_platform: str,
+        source_type: str,
+    ) -> NormalizedJob:
+        normalized_data = add_work_authorization_facts(normalizer.normalize(raw))
+        classification = classify_application(
+            normalized_data.get("url"), platform=effective_platform
+        )
+        return NormalizedJob(
+            id=str(uuid.uuid4()),
+            source=portal.name,
+            source_type=source_type,
+            source_id=raw.source_id,
+            platform=effective_platform,
+            categories=list(portal.categories),
+            apply_url=classification.apply_url,
+            application_method=classification.application_method,
+            ats_type=classification.ats_type,
+            **normalized_data,
+        )
+
     async def _prune_expired(self) -> None:
         await self._prune_jobs()
         await self._prune_history()
@@ -213,6 +242,7 @@ class PortalScanner:
         new_jobs: list[NormalizedJob] = []
         errors: list[ScanError] = []
         total_fetched = 0
+        total_too_old = 0
 
         fetch_semaphore = asyncio.Semaphore(self._source_concurrency)
         fetched_portals = await asyncio.gather(
@@ -230,34 +260,56 @@ class PortalScanner:
             portal, adapter, normalizer, effective_platform, source_type, raw_jobs = fetched
 
             normalized: list[NormalizedJob] = []
+            skipped: list[Any] = []
+            first_skip_error = ""
             for raw in raw_jobs:
                 total_fetched += 1
-                normalized_data = add_work_authorization_facts(normalizer.normalize(raw))
-                classification = classify_application(
-                    normalized_data.get("url"), platform=effective_platform
-                )
-                job = NormalizedJob(
-                    id=str(uuid.uuid4()),
-                    source=portal.name,
-                    source_type=source_type,
-                    source_id=raw.source_id,
-                    platform=effective_platform,
-                    categories=list(portal.categories),
-                    apply_url=classification.apply_url,
-                    application_method=classification.application_method,
-                    ats_type=classification.ats_type,
-                    **normalized_data,
-                )
+                try:
+                    job = self._normalize(raw, portal, normalizer, effective_platform, source_type)
+                except Exception as exc:
+                    # One posting the job model rejects must not cost us every
+                    # portal still waiting behind this one.
+                    skipped.append(raw)
+                    first_skip_error = first_skip_error or str(exc)
+                    continue
                 if filters.keyword:
                     kw = filters.keyword.lower()
                     if kw not in job.title.lower() and kw not in job.description.lower():
                         continue
                 normalized.append(job)
 
+            if skipped:
+                message = (
+                    f"Skipped {len(skipped)} of {len(raw_jobs)} malformed posting(s): "
+                    f"{first_skip_error}"
+                )
+                logger.warning("Portal %s: %s", portal.name, message)
+                errors.append(
+                    ScanError(portal=portal.name, platform=effective_platform, error=message)
+                )
+
+            normalized, too_old = split_by_posting_age(normalized, self._max_job_age_days)
+            total_too_old += len(too_old)
+            if too_old:
+                logger.info(
+                    "Skipped %d listing(s) from portal %s posted over %d days ago",
+                    len(too_old),
+                    portal.name,
+                    self._max_job_age_days,
+                )
+
             # One bulk identity lookup + one commit per portal (was 2 queries
             # per job). Outcomes carry the resolved ids.
             outcomes = await asyncio.to_thread(self._repository.bulk_upsert, normalized)
-            seen_keys = {identity_key(o.job) for o in outcomes}
+            # Skipped postings (malformed or too old) are still on the board, so they
+            # must not count as missing. A malformed one without an id cannot be
+            # recognized: skip closure then.
+            seen_keys = {identity_key(job) for job in [*(o.job for o in outcomes), *too_old]} | {
+                identity_key(NormalizedJob.model_construct(source_id=raw.source_id))
+                for raw in skipped
+                if raw.source_id
+            }
+            is_complete_snapshot = not filters.keyword and all(raw.source_id for raw in skipped)
             touched: list[NormalizedJob] = []
             for outcome in outcomes:
                 if outcome.result in (
@@ -277,7 +329,7 @@ class PortalScanner:
 
             # Disappearance closure: snapshot portals only, and never during a
             # keyword-filtered scan (that is not a complete snapshot of the board).
-            if adapter.supports_snapshot_closure() and not filters.keyword:
+            if adapter.supports_snapshot_closure() and is_complete_snapshot:
                 closed_ids = await asyncio.to_thread(
                     self._repository.bump_missed_and_close,
                     portal.name,
@@ -294,7 +346,7 @@ class PortalScanner:
                         run_id,
                     )
 
-        duplicates = total_fetched - len(new_jobs)
+        duplicates = total_fetched - total_too_old - len(new_jobs)
 
         if new_jobs:
             event = JobsIngestedEvent(

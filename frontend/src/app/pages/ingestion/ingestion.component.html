@@ -47,7 +47,7 @@
           }
         </button>
         <button (click)="fetchJobs()" [disabled]="loading()" class="btn-primary">
-          @if (loading()) {
+          @if (fetching()) {
             Fetching...
           } @else {
             Fetch Jobs
@@ -178,7 +178,6 @@
 
   <div class="mobility-legend" aria-label="Mobility categories">
     <span class="legend-title">Mobility</span>
-    <span class="legend-item legend-standard"><span aria-hidden="true">⌂</span> Standard role</span>
     <span class="legend-item legend-pathway"
       ><span aria-hidden="true">↗</span> International pathway</span
     >
@@ -199,10 +198,16 @@
           <p>Pulling from configured job boards. This may take a moment.</p>
         } @else {
           <h3>Loading saved jobs...</h3>
-          <p>Showing jobs already in your library — scoring them for your profile.</p>
+          <p>Showing jobs already in your library.</p>
         }
       </div>
     </div>
+  }
+
+  @if (scoring()) {
+    <p class="legend-note" role="status">
+      Scoring the new jobs for your profile. You can keep browsing.
+    </p>
   }
 
   <!-- Sort bar -->
@@ -242,10 +247,10 @@
         <colgroup>
           <col class="col-match" />
           <col />
-          <col />
-          <col />
+          <col class="col-level" />
+          <col class="col-company" />
+          <col class="col-location" />
           <col class="col-salary" />
-          <col class="col-source" />
           <col class="col-posted" />
           <col class="col-actions" />
         </colgroup>
@@ -253,10 +258,10 @@
           <tr>
             <th appSortHeader [state]="sort" field="match" (sorted)="onSorted()">Match</th>
             <th appSortHeader [state]="sort" field="title" (sorted)="onSorted()">Title</th>
+            <th>Level</th>
             <th appSortHeader [state]="sort" field="company" (sorted)="onSorted()">Company</th>
             <th appSortHeader [state]="sort" field="location" (sorted)="onSorted()">Location</th>
             <th>Salary</th>
-            <th appSortHeader [state]="sort" field="source" (sorted)="onSorted()">Source</th>
             <th appSortHeader [state]="sort" field="posted" (sorted)="onSorted()">Posted</th>
             <th>Actions</th>
           </tr>
@@ -284,17 +289,14 @@
               </td>
               <td class="title" [title]="job.title">
                 <span class="title-text">{{ job.title || '—' }}</span>
-                <span
-                  class="mobility-badge mobility-{{ mobilityKind(job) }}"
-                  [title]="mobilityTitle(job)"
-                >
-                  <span aria-hidden="true">{{ mobilityIcon(job) }}</span>
-                  {{ mobilityLabel(job) }}
-                </span>
-                @if (job.opportunity_type === 'internship') {
-                  <span class="badge badge-internship">Internship</span>
-                } @else if (job.opportunity_type === 'entry_level') {
-                  <span class="badge badge-entry-level">Entry-level</span>
+                @if (mobilityKind(job) !== 'standard') {
+                  <span
+                    class="mobility-badge mobility-{{ mobilityKind(job) }}"
+                    [title]="mobilityTitle(job)"
+                  >
+                    <span aria-hidden="true">{{ mobilityIcon(job) }}</span>
+                    {{ mobilityLabel(job) }}
+                  </span>
                 }
                 @if (job.international_pathways?.includes('visa_sponsorship')) {
                   <span
@@ -316,8 +318,20 @@
                 @if (isRecentlyFetched(job.id)) {
                   <span class="badge badge-new" title="Added by the most recent fetch">New</span>
                 }
+                @if (applicants(job); as count) {
+                  <span class="applicants">{{ count }} applicants</span>
+                }
+                @if (job.dealbreakers.length) {
+                  <span class="dealbreaker" [title]="job.dealbreakers.join('\n')">
+                    ⚠ {{ job.dealbreakers[0] }}
+                  </span>
+                }
+                @if (job.relocation_reasons?.length) {
+                  <span class="relocation-reasons">{{ job.relocation_reasons.join(' · ') }}</span>
+                }
               </td>
-              <td class="cell-truncate" [title]="job.company">
+              <td><app-job-level [job]="job" /></td>
+              <td class="cell-wrap" [title]="job.company">
                 <app-company-link [name]="job.company" />
                 @if (connectionsCount(job.id); as n) {
                   <span
@@ -326,12 +340,25 @@
                     >🤝 {{ n }}</span
                   >
                 }
+                @if (priorApplication(job.id); as prior) {
+                  <span
+                    class="prior-application"
+                    [class.prior-application--rejected]="prior.status === 'rejected'"
+                    [title]="'You applied to this company for: ' + prior.title"
+                    >{{ priorApplicationLabel(prior) }}</span
+                  >
+                }
               </td>
-              <td class="cell-truncate" [title]="job.location">{{ job.location }}</td>
-              <td class="cell-truncate salary-cell" [title]="job.salary_range">
-                {{ job.salary_range || '—' }}
+              <td class="cell-wrap" [title]="job.location">
+                <span class="clamp">{{ job.location }}</span>
               </td>
-              <td>
+              <td class="cell-wrap salary-cell" [title]="job.salary_range">
+                <span class="clamp">{{ job.salary_range || '—' }}</span>
+              </td>
+              <td class="date-cell">
+                <span class="posted-age" [class.stale]="isOld(job)" [title]="postedTitle(job)">{{
+                  relativeAge(job.posted_date) || '—'
+                }}</span>
                 <span class="badge source-badge-{{ job.source }}">{{ job.source }}</span>
                 @if (job.apply_access === 'paid_required') {
                   <span
@@ -348,9 +375,6 @@
                     >👤</span
                   >
                 }
-              </td>
-              <td class="date-cell">
-                {{ job.posted_date ? (job.posted_date | date: 'mediumDate') : '—' }}
               </td>
               <td class="actions-cell">
                 <a

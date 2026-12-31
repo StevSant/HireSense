@@ -1,0 +1,4 @@
+<span class="level level-{{ fit() }}" [title]="explanation()">{{ label() ?? '—' }}</span>
+@if (job().min_years_experience; as years) {
+  <span class="years">{{ years }}+ {{ years === 1 ? 'year' : 'years' }}</span>
+}

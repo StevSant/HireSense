@@ -21,6 +21,7 @@ from hiresense.ingestion.domain.normalizers.import_sources_normalizer import (
     MonsterNormalizer,
     WellfoundNormalizer,
 )
+from hiresense.ingestion.domain.normalizers.job_xml_feed_normalizer import JobXmlFeedNormalizer
 from hiresense.ingestion.domain.normalizers.jobicy_normalizer import JobicyNormalizer
 from hiresense.ingestion.domain.normalizers.lever_normalizer import LeverNormalizer
 from hiresense.ingestion.domain.normalizers.linkedin_normalizer import LinkedInNormalizer
@@ -40,6 +41,7 @@ from hiresense.ingestion.domain.normalizers.yc_jobs_normalizer import YCJobsNorm
 from hiresense.ingestion.domain.normalizers.ziprecruiter_normalizer import ZipRecruiterNormalizer
 
 __all__ = [
+    "JobXmlFeedNormalizer",
     "AdzunaNormalizer",
     "ArbeitnowNormalizer",
     "AshbyNormalizer",

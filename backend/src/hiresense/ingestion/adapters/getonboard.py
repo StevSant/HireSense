@@ -12,6 +12,9 @@ from hiresense.shared.kernel.value_objects import SourceType
 logger = logging.getLogger(__name__)
 
 MAX_PAGES = 10
+# Without these the API returns only numeric ids: an unnamed company, and no way
+# to tell which countries a "remote_local" job is limited to.
+EXPANDED_RELATIONS = '["company","location_tenants","location_regions"]'
 DEFAULT_PROFILE_CHAR_LIMIT = 1500
 
 
@@ -82,15 +85,18 @@ class GetOnBoardAdapter:
     async def _resolve_company_names(self, jobs: list[RawJobListing]) -> None:
         """Inject the human-readable company name into each job's attributes.
 
-        getonbrd's job listings carry only a company *id*
-        (``attributes.company.data.id``), not the name, so without this the
-        company column renders blank. We resolve the DISTINCT ids concurrently
+        Listings are requested with the company expanded inline, which normally
+        answers this without another request. For any that still carry only an id
+        (``attributes.company.data.id``) we resolve the DISTINCT ids concurrently
         via ``/companies/{id}`` under a bounded semaphore (one round-trip per
         distinct company instead of a serial loop over every job), cache the
         results, and stash each name under ``attributes.company_name``, which
         the normalizer already reads. Failures preserve the source company id rather
         than breaking the whole fetch.
         """
+        for raw in jobs:
+            self._remember_inline_company(raw.raw_data.get("attributes", {}))
+
         # Distinct, resolution-order-preserving ids still needing a name.
         pending: dict[str, None] = {}
         for raw in jobs:
@@ -122,6 +128,15 @@ class GetOnBoardAdapter:
             if name:
                 attrs["company_name"] = name
 
+    def _remember_inline_company(self, attrs: dict[str, Any]) -> None:
+        company = (attrs.get("company") or {}).get("data") or {}
+        company_attrs = company.get("attributes") or {}
+        name = (company_attrs.get("name") or "").strip()
+        company_id = str(company.get("id"))
+        if name and company_id not in self._company_cache:
+            self._company_cache[company_id] = name
+            self._record_profile(name, company_attrs)
+
     async def _company_name(self, company_id: str) -> str:
         if company_id in self._company_cache:
             return self._company_cache[company_id]
@@ -136,7 +151,10 @@ class GetOnBoardAdapter:
                 self._record_profile(name, attrs)
         except Exception:
             logger.warning("getonboard: failed to resolve company %s", company_id, exc_info=True)
-        self._company_cache[company_id] = name
+        # Only a found name is kept: remembering a failure would hide the name from
+        # every later fetch until the process restarts.
+        if name:
+            self._company_cache[company_id] = name
         return name
 
     def _record_profile(self, name: str, attrs: dict[str, Any]) -> None:
@@ -182,7 +200,12 @@ class GetOnBoardAdapter:
         jobs: list[RawJobListing],
     ) -> None:
         for page in range(1, MAX_PAGES + 1):
-            params: dict[str, str] = {"per_page": "100", "page": str(page), **extra_params}
+            params: dict[str, str] = {
+                "per_page": "100",
+                "page": str(page),
+                "expand": EXPANDED_RELATIONS,
+                **extra_params,
+            }
             response = await self._http.get(url, params=params)
             response.raise_for_status()
             data = response.json()

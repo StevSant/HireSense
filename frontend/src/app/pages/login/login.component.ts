@@ -38,6 +38,13 @@ export class LoginComponent {
   }
 
   onSubmit(): void {
+    // An empty submit can only fail, and every failure counts towards the lockout.
+    if (!this.username() || !this.password()) {
+      this.error.set(
+        'Enter your username and password. If you already did, reload the page and try again.',
+      );
+      return;
+    }
     this.loading.set(true);
     this.error.set('');
     this.auth

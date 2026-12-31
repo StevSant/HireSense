@@ -4,6 +4,7 @@ from hiresense.outreach.domain.message_generator import (
     OutreachMessageGenerator,
     OutreachUnavailableError,
 )
+from hiresense.outreach.domain.outreach_audience import OutreachAudience
 from hiresense.outreach.domain.outreach_event import OutreachEvent
 from hiresense.outreach.domain.outreach_event_kind import OutreachEventKind
 from hiresense.outreach.domain.outreach_nudge import OutreachNudge
@@ -15,6 +16,7 @@ __all__ = [
     "DEFAULT_STYLE_GUIDE",
     "EmailMessage",
     "EmailUnavailableError",
+    "OutreachAudience",
     "OutreachEvent",
     "OutreachEventKind",
     "OutreachMessageGenerator",

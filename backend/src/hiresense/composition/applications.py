@@ -28,6 +28,7 @@ def build_applications(
     profile_service: Any,
     portfolio_citation: Any = None,
     claim_service: Any = None,
+    cover_letter_templates: Any = None,
 ) -> ApplicationsProvider:
     s = infra.settings
     application_repo = ApplicationRepository(session_factory=infra.sync_session_factory)
@@ -67,6 +68,7 @@ def build_applications(
         tracking_service=tracking_service,
         portfolio_citation=portfolio_citation,
         packet_service=packet_service,
+        cover_letter_templates=cover_letter_templates,
     )
     return ApplicationsProvider(
         application_service=application_service,

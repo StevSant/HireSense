@@ -56,6 +56,29 @@ def test_sweep_keeps_still_active_keys(monkeypatch: pytest.MonkeyPatch) -> None:
     assert "active" in limiter._events
 
 
+def test_retry_after_counts_down_to_the_next_free_slot(monkeypatch: pytest.MonkeyPatch) -> None:
+    clock = {"now": 1000.0}
+    monkeypatch.setattr("hiresense.shared.kernel.rate_limit.time.monotonic", lambda: clock["now"])
+    limiter = SlidingWindowRateLimiter(max_requests=2, window_seconds=60.0)
+    assert limiter.retry_after("client") == 0
+    limiter.allow("client")
+    clock["now"] += 20.0
+    limiter.allow("client")
+    clock["now"] += 10.5
+    # The oldest of the two events frees its slot 60s after it was recorded.
+    assert limiter.retry_after("client") == 30
+
+
+def test_reset_forgets_only_the_given_key() -> None:
+    limiter = SlidingWindowRateLimiter(max_requests=1, window_seconds=60.0)
+    limiter.allow("a")
+    limiter.allow("b")
+    limiter.reset("a")
+    limiter.reset("never-seen")
+    assert limiter.allow("a") is True
+    assert limiter.allow("b") is False
+
+
 def _app_with_limiter(limiter: SlidingWindowRateLimiter | None) -> FastAPI:
     app = FastAPI()
     app.state.rate_limiter = limiter

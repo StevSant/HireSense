@@ -43,7 +43,10 @@ class TrackingService:
         salary_range: str | None = None,
         source: str | None = None,
         posted_date: datetime | None = None,
+        applied_at: datetime | None = None,
     ) -> TrackedApplication:
+        """Track a job by hand; with ``applied_at`` it was already applied to."""
+        status = ApplicationStatus.SAVED if applied_at is None else ApplicationStatus.APPLIED
         app = TrackedApplication(
             title=title,
             company=company,
@@ -54,7 +57,8 @@ class TrackingService:
             salary_range=salary_range,
             source=source,
             posted_date=posted_date,
-            status=ApplicationStatus.SAVED.value,
+            applied_at=applied_at,
+            status=status.value,
         )
         return self._repo.create(app)
 

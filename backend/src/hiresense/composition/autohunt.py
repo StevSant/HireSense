@@ -29,5 +29,6 @@ def build_autohunt(
         initial_lookback_days=s.autohunt_initial_lookback_days,
         retention_days=s.autohunt_digest_retention_days,
         language=s.default_language,
+        max_job_age_days=s.ingestion_max_job_age_days,
     )
     return AutoHuntBuild(provider=AutoHuntProvider(autohunt_service=service), service=service)

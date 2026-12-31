@@ -40,6 +40,19 @@ describe('PaginatorComponent', () => {
     return [...options].map((o) => o.value);
   }
 
+  it('shows the current page size on first render', () => {
+    const fixture = mount({
+      page: 1,
+      pageSize: 50,
+      total: 200,
+      totalPages: 4,
+      pageSizeOptions: [10, 20, 50],
+    });
+    const select: HTMLSelectElement =
+      fixture.nativeElement.querySelector('select.page-size-select');
+    expect(select.value).toBe('50');
+  });
+
   it('computes the showing range from page/pageSize/total', () => {
     const fixture = mount({ page: 2, pageSize: 20, total: 55, totalPages: 3 });
     expect(fixture.componentInstance.showingFrom).toBe(21);

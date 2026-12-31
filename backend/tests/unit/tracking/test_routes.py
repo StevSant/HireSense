@@ -401,3 +401,30 @@ def test_delete_application_not_found() -> None:
     resp = client.delete(f"/tracking/{uuid_mod.uuid4()}")
 
     assert resp.status_code == 404
+
+
+def test_create_records_an_application_sent_before_it_was_tracked() -> None:
+    client = TestClient(make_app(FakeTrackingService()))
+
+    resp = client.post(
+        "/tracking",
+        json={"title": "Dev", "company": "Acme", "applied_at": "2026-08-23T00:00:00Z"},
+    )
+
+    assert resp.status_code == 201
+    assert resp.json()["applied_at"].startswith("2026-08-23")
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        {"applied_at": "2999-01-01T00:00:00Z"},
+        {"applied_at": "2026-08-23T00:00:00Z", "job_id": str(uuid_mod.uuid4())},
+    ],
+)
+def test_create_rejects_an_applied_date_it_cannot_honour(extra: dict) -> None:
+    client = TestClient(make_app(FakeTrackingService()))
+
+    resp = client.post("/tracking", json={"title": "Dev", "company": "Acme", **extra})
+
+    assert resp.status_code == 422

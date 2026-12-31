@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from datetime import datetime, timezone
+
 import pytest
 
 from hiresense.ingestion.adapters import RecruiteeAdapter
@@ -111,3 +113,25 @@ def test_recruitee_normalizer_no_salary_on_site() -> None:
     assert result["salary_range"] is None
     assert result["remote_modality"] == "on_site"
     assert result["location"] == "Berlin, de"
+
+
+def test_normalizer_parses_the_live_utc_suffixed_timestamp() -> None:
+    raw = RawJobListing(
+        source="recruitee",
+        source_id="1",
+        raw_data={"title": "Engineer", "published_at": "2026-12-15 10:26:39 UTC"},
+    )
+
+    posted = RecruiteeNormalizer().normalize(raw)["posted_date"]
+
+    assert posted == datetime(2026, 12, 15, 10, 26, 39, tzinfo=timezone.utc)
+
+
+def test_normalizer_drops_an_unreadable_date_instead_of_failing() -> None:
+    raw = RawJobListing(
+        source="recruitee",
+        source_id="1",
+        raw_data={"title": "Engineer", "published_at": "soon"},
+    )
+
+    assert RecruiteeNormalizer().normalize(raw)["posted_date"] is None

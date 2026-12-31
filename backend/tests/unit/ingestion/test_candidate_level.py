@@ -30,3 +30,12 @@ def test_no_signal_is_unknown_not_mid():
 
 def test_empty_is_unknown():
     assert infer_candidate_level("") is SeniorityLevel.UNKNOWN
+
+
+def test_declared_level_beats_a_past_internship_in_the_cv():
+    summary = "Career level: junior\nAI Agent Developer Intern, Mar 2026 - May 2026"
+    assert infer_candidate_level(summary) is SeniorityLevel.JUNIOR
+
+
+def test_unrecognised_declared_level_falls_back_to_the_cv():
+    assert infer_candidate_level("Career level: wizard\nSenior engineer") is SeniorityLevel.SENIOR

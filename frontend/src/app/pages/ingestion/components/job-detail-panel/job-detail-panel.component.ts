@@ -113,6 +113,11 @@ export class JobDetailPanelComponent {
     }
     if (job.international_pathways?.includes('worldwide_remote')) {
       chips.push('worldwide remote');
+    } else if (job.international_pathways?.includes('remote_latam')) {
+      chips.push('remote from Latin America');
+    }
+    if (job.employer_h1b_approvals) {
+      chips.push(`${job.employer_h1b_approvals} new H-1B approvals on record`);
     }
     if (job.requires_existing_work_authorization === true) {
       chips.push('existing work authorization required');

@@ -1,36 +1,50 @@
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 from datetime import datetime
 from typing import Any, Literal
 
+from hiresense.ingestion.api.latest_application_by_company import latest_application_by_company
+from hiresense.ingestion.domain.candidate_level import infer_candidate_level
 from hiresense.ingestion.domain.cross_source_deduplicator import consolidate_cross_source_jobs
 from hiresense.ingestion.domain.job_filter import (
     JobQueryParams,
     PaginatedResult,
     filter_and_paginate,
+    meets_min_score,
 )
 from hiresense.ingestion.domain.job_list_criteria import JobListCriteria
 from hiresense.ingestion.domain.job_query_service import JobQueryService
-from hiresense.ingestion.domain.job_scorer import combine_fit_score, score_job_against_skills
+from hiresense.ingestion.domain.job_scorer import (
+    apply_level_penalty,
+    combine_fit_score,
+    score_job_against_skills,
+)
+from hiresense.ingestion.domain.job_signals import read_job_signals
 from hiresense.ingestion.domain.job_sort import sort_jobs
 from hiresense.ingestion.domain.models import NormalizedJob
+from hiresense.ingestion.domain.oldest_posted_cutoff import oldest_posted_cutoff
 from hiresense.ingestion.domain.opportunity import InternationalPathway, OpportunityType
 from hiresense.ingestion.domain.portal_scanner import PortalScanner
 from hiresense.ingestion.domain.quick_match_result import QuickMatchResult
 from hiresense.ingestion.domain.quick_scoring_service import QuickScoringService
+from hiresense.ingestion.domain.relocation_fit import with_relocation_fit
 from hiresense.ingestion.domain.score_change_filter import changed_score_updates
 from hiresense.ingestion.domain.semantic_pre_ranker import SemanticPreRanker
 from hiresense.ingestion.domain.semantic_scoring_service import SemanticScoringService
 from hiresense.ingestion.domain.seniority import SeniorityLevel
+from hiresense.ingestion.domain.with_role_level import with_role_level
+from hiresense.ingestion.ports.h1b_employer_index import H1bEmployerIndexPort
 from hiresense.ingestion.ports.jobs_repository import ScoreUpdate
 from hiresense.matching.domain.deep_analysis_result import DeepAnalysisResult
 from hiresense.matching.domain.deep_analysis_service import DeepAnalysisService
 from hiresense.network.domain import normalize_company
 from hiresense.network.ports import ContactsRepositoryPort
 from hiresense.portfolio.domain import PortfolioEnrichmentService
-from hiresense.profile.domain import ProfileService
+from hiresense.profile.domain import ProfileService, render_career_facts
 from hiresense.shared.kernel import build_skill_set
+from hiresense.tracking.domain import TrackingService
 
 _ALLOWED_SORTS = frozenset(
     f"{field}_{direction}"
@@ -43,7 +57,11 @@ async def _gather_profile(
     profile_service: ProfileService,
     portfolio_enrichment: PortfolioEnrichmentService | None = None,
 ) -> tuple[list[str], str]:
-    """Flatten all stored profiles into candidate skills + a summary blob.
+    """The candidate's skills (every language variant) and one CV as text.
+
+    Variants are translations of the same CV, so their skills are merged but only
+    the newest one with content is used as text: sending both doubled the prompt
+    and pushed the end of the first one out of it.
 
     Shared by the list endpoint (quick scoring) and the analysis endpoint
     (deep scoring) so both score against the same profile representation.
@@ -52,10 +70,17 @@ async def _gather_profile(
     """
     candidate_skills: list[str] = []
     summary_parts: list[str] = []
-    for profile in await profile_service.list_profiles():
+    has_cv = False
+    for index, profile in enumerate(await profile_service.list_profiles()):
+        # Declared facts go first: they outrank whatever the CV text implies and
+        # must survive the scorers' summary truncation. The answer bank is shared
+        # by every language variant, so the newest profile is enough.
+        if index == 0 and (facts := render_career_facts(getattr(profile, "apply_profile", None))):
+            summary_parts.append(facts)
         candidate_skills.extend(profile.skills)
-        for section in profile.sections:
-            summary_parts.append(section.content)
+        if not has_cv and profile.sections:
+            has_cv = True
+            summary_parts.extend(section.content for section in profile.sections)
     if portfolio_enrichment is not None:
         extra_skills, extra_text = await portfolio_enrichment.enrichment()
         candidate_skills.extend(extra_skills)
@@ -140,6 +165,8 @@ class JobFeedService:
         network_repo: ContactsRepositoryPort | None,
         deep_analysis: DeepAnalysisService | None,
         settings: Any | None,
+        h1b_index: H1bEmployerIndexPort | None = None,
+        application_history: TrackingService | None = None,
     ) -> None:
         self._job_query = job_query
         self._scanner = scanner
@@ -151,6 +178,8 @@ class JobFeedService:
         self._network_repo = network_repo
         self._deep_analysis = deep_analysis
         self._settings = settings
+        self._h1b_index = h1b_index
+        self._application_history = application_history
 
     async def list_jobs(
         self,
@@ -183,10 +212,21 @@ class JobFeedService:
         # router on a bare FastAPI without app.state.settings — fall back to
         # no-filter in that case.
         settings = self._settings
+        # Jobs without an LLM score are held to a lower default floor: their rough
+        # score is less certain, and hiding them means they never get a real one.
+        rough_min_score = min_score
         if min_score is None and settings is not None:
-            min_score = settings.ingestion_min_match_score
+            default_min_score: float = settings.ingestion_min_match_score
+            min_score = default_min_score
+            can_score = getattr(self._quick_scoring, "can_score", False)
+            margin = settings.ingestion_rough_score_margin if can_score else 0.0
+            rough_min_score = max(0.0, default_min_score - margin)
+        # A company's own careers page is better evidence that a role is still open
+        # than an aggregator's copy, so the two buckets have separate limits.
+        board_max_age = portal_max_age = max_age_days or 0
         if max_age_days is None and settings is not None:
-            max_age_days = settings.ingestion_max_job_age_days
+            board_max_age = settings.ingestion_max_job_age_days
+            portal_max_age = settings.ingestion_max_portal_job_age_days
         # Clamp page_size to the configured cap (bounds per-request memory and
         # quick-scoring cost). The cap lives in settings, so it can't be a static
         # Query(le=) bound.
@@ -204,21 +244,27 @@ class JobFeedService:
             date_from=date_from,
             date_to=date_to,
         )
+        board_criteria = dataclasses.replace(
+            criteria, oldest_posted=oldest_posted_cutoff(board_max_age)
+        )
+        portal_criteria = dataclasses.replace(
+            criteria, oldest_posted=oldest_posted_cutoff(portal_max_age)
+        )
         # Corpus load + score persists below run sync SQLAlchemy sessions; offload
         # to worker threads so they don't block the event loop. The combined feed
         # deliberately loads both buckets before consolidation: that is the only
         # path where an aggregator listing and the company's ATS listing can meet.
         if tab == "all":
             board_jobs, portal_jobs = await asyncio.gather(
-                asyncio.to_thread(self._job_query.list_jobs, criteria),
-                asyncio.to_thread(self._scanner.list_jobs, criteria),
+                asyncio.to_thread(self._job_query.list_jobs, board_criteria),
+                asyncio.to_thread(self._scanner.list_jobs, portal_criteria),
             )
         elif tab == "boards":
-            board_jobs = await asyncio.to_thread(self._job_query.list_jobs, criteria)
+            board_jobs = await asyncio.to_thread(self._job_query.list_jobs, board_criteria)
             portal_jobs = []
         else:
             board_jobs = []
-            portal_jobs = await asyncio.to_thread(self._scanner.list_jobs, criteria)
+            portal_jobs = await asyncio.to_thread(self._scanner.list_jobs, portal_criteria)
         bucket_by_job_id: dict[str, Literal["boards", "portals"]] = {
             job.id: "boards" for job in board_jobs
         }
@@ -238,11 +284,22 @@ class JobFeedService:
             self._profile_service, self._portfolio_enrichment
         )
 
+        candidate_level = infer_candidate_level(candidate_summary)
+
         # Default to match-descending so the ranking is actually applied when the
         # client omits sort (otherwise the page reflects insertion order — #18).
         effective_sort = sort or "match_desc"
         if effective_sort not in _ALLOWED_SORTS:
             effective_sort = "match_desc"
+        # A US route means moving there, so "jobs I can take from my country"
+        # would only empty the list.
+        if international_pathway is not None and international_pathway.value.startswith("us_"):
+            strict_location = False
+        moving_to_us = international_pathway == InternationalPathway.US_MOVE
+        # The best-first order in that view is by chance of moving, not match alone.
+        display_sort = (
+            "relocation_desc" if moving_to_us and effective_sort == "match_desc" else effective_sort
+        )
 
         # Pre-compute skill-overlap per job (cheap) and fold in any *persisted*
         # semantic score so the sort key matches the displayed value. Keep the
@@ -251,14 +308,12 @@ class JobFeedService:
         skill_by_id: dict[str, float | None] = {}
         if candidate_skills:
             skill_set = build_skill_set(candidate_skills)
-            for job in all_jobs:
-                skill_by_id[job.id] = score_job_against_skills(job, skill_set)
-            all_jobs = [
-                j.model_copy(
-                    update={"match_score": combine_fit_score(skill_by_id[j.id], j.semantic_score)}
-                )
-                for j in all_jobs
-            ]
+            # Reading a posting for the first time is CPU work over its full text.
+            skill_by_id = await asyncio.to_thread(
+                lambda jobs: {job.id: score_job_against_skills(job, skill_set) for job in jobs},
+                all_jobs,
+            )
+            all_jobs = [self._with_rough_score(j, skill_by_id, candidate_level) for j in all_jobs]
 
         # GLOBAL pre-rank BEFORE pagination (#18 fix): use the pgvector ANN to set
         # semantic_score + combined match_score across the WHOLE corpus, so a
@@ -412,8 +467,9 @@ class JobFeedService:
             date_to=date_to,
             user_location=user_location,
             strict_location=strict_location,
-            sort=effective_sort,
+            sort=display_sort,
             min_score=min_score,
+            rough_min_score=rough_min_score,
             seniority_levels=seniority,
             max_years_experience=max_years_experience,
             include_closed=include_closed,
@@ -422,6 +478,9 @@ class JobFeedService:
             opportunity_type=opportunity_type,
             international_pathway=international_pathway,
         )
+        all_jobs = [self._with_h1b_record(job) for job in all_jobs]
+        if moving_to_us:
+            all_jobs = self._with_relocation_fit(all_jobs, candidate_summary)
         result = filter_and_paginate(all_jobs, params)
 
         # Semantic scoring is bounded to the visible page so the first request
@@ -448,11 +507,10 @@ class JobFeedService:
             ]
             # Re-combine match_score using the skill side dict + fresh semantic.
             result.jobs = [
-                j.model_copy(
-                    update={
-                        "match_score": combine_fit_score(skill_by_id.get(j.id), j.semantic_score)
-                    }
-                )
+                # A failed embedding keeps the pre-ranker's score for the job.
+                j
+                if j.semantic_score is None
+                else self._with_rough_score(j, skill_by_id, candidate_level)
                 for j in result.jobs
             ]
             await _persist_score_updates_by_bucket(
@@ -467,7 +525,9 @@ class JobFeedService:
             # Only match-field sorts depend on post-pagination scores; every other
             # field's order from filter_and_paginate is already final.
             if effective_sort.startswith("match_"):
-                result.jobs = sort_jobs(result.jobs, effective_sort)
+                if moving_to_us:
+                    result.jobs = self._with_relocation_fit(result.jobs, candidate_summary)
+                result.jobs = sort_jobs(result.jobs, display_sort)
 
         # Tier-1 LLM quick scoring of the visible page (cheap model, one batched
         # call, cached per (job_id, profile_hash)). Runs *after* pagination so the
@@ -490,18 +550,18 @@ class JobFeedService:
             if quick_results:
                 result.jobs = [_apply_quick(j, quick_results.get(j.id)) for j in result.jobs]
                 if effective_sort.startswith("match_"):
-                    result.jobs = sort_jobs(result.jobs, effective_sort)
+                    if moving_to_us:
+                        result.jobs = self._with_relocation_fit(result.jobs, candidate_summary)
+                    result.jobs = sort_jobs(result.jobs, display_sort)
 
         # Semantic and quick scoring can update a visible job after the first
         # membership gate. Apply the same floor once more so a newly computed
         # low score cannot leak into the response. A missing score remains
         # visible because there is no profile-dependent value to compare.
         if min_score is not None:
-            result.jobs = [
-                job
-                for job in result.jobs
-                if job.match_score is None or job.match_score >= min_score
-            ]
+            result.jobs = [job for job in result.jobs if meets_min_score(job, params)]
+
+        result.jobs = [with_role_level(job, candidate_level) for job in result.jobs]
 
         # "You know someone here" badge data: one GROUP BY over the visible page's
         # companies. Contacts never enter prompts — this is a display-only count.
@@ -515,7 +575,67 @@ class JobFeedService:
                 job_id: counts[key] for job_id, key in company_key_by_job.items() if counts.get(key)
             }
 
+        # "You applied here before" badge data, so a company that already said no
+        # (or is still deciding) is not mistaken for a fresh lead.
+        if self._application_history is not None and result.jobs:
+            applications = await asyncio.to_thread(self._application_history.list)
+            latest = latest_application_by_company(applications)
+            result.prior_applications_by_job = {
+                job.id: latest[key]
+                for job in result.jobs
+                if (key := normalize_company(job.company)) in latest
+            }
+
         return result
+
+    def _with_rough_score(
+        self,
+        job: NormalizedJob,
+        skill_by_id: dict[str, float | None],
+        candidate_level: SeniorityLevel,
+    ) -> NormalizedJob:
+        """Set match_score from the cheap signals, on the pre-ranker's scale."""
+        settings = self._settings
+        skill_score = skill_by_id.get(job.id)
+        if (
+            skill_score == 0
+            and job.semantic_score is None
+            and not job.skills
+            and not read_job_signals(job).skills
+        ):
+            # Nothing to judge the job by: leave it unscored, not hidden as a 0% match.
+            skill_score = None
+        if settings is None:
+            score = combine_fit_score(skill_score, job.semantic_score)
+        else:
+            score = apply_level_penalty(
+                combine_fit_score(
+                    skill_score,
+                    job.semantic_score,
+                    skill_weight=settings.prerank_weight_skill,
+                    semantic_weight=settings.prerank_weight_semantic,
+                ),
+                job,
+                candidate_level,
+                settings.prerank_level_penalty,
+            )
+        return job.model_copy(update={"match_score": score})
+
+    def _with_relocation_fit(
+        self, jobs: list[NormalizedJob], candidate_summary: str
+    ) -> list[NormalizedJob]:
+        level = infer_candidate_level(candidate_summary)
+        target = self._settings.relocation_salary_target_usd if self._settings is not None else 0
+        return [with_relocation_fit(job, target, level) for job in jobs]
+
+    def _with_h1b_record(self, job: NormalizedJob) -> NormalizedJob:
+        """Attach the employer's public H-1B record, when one is known."""
+        if self._h1b_index is None:
+            return job
+        approvals = self._h1b_index.approvals_for(job.company)
+        if approvals is None:
+            return job
+        return job.model_copy(update={"employer_h1b_approvals": approvals})
 
     async def get_job(self, job_id: str) -> NormalizedJob | None:
         """One job, with the cached Tier-1 quick score overlaid.
@@ -526,7 +646,10 @@ class JobFeedService:
         (`llm_on_miss=False`) — no LLM call.
         """
         job = await self._find_job(job_id)
-        if job is None or self._quick_scoring is None:
+        if job is None:
+            return None
+        job = self._with_h1b_record(job)
+        if self._quick_scoring is None:
             return job
         candidate_skills, candidate_summary = await _gather_profile(
             self._profile_service, self._portfolio_enrichment

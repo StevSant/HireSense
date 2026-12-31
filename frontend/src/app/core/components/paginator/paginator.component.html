@@ -8,7 +8,7 @@
       Rows per page:
       <select [value]="pageSize()" (change)="onPageSizeChange($event)" class="page-size-select">
         @for (size of pageSizeOptions(); track size) {
-          <option [value]="size">{{ size }}</option>
+          <option [value]="size" [selected]="size === pageSize()">{{ size }}</option>
         }
       </select>
     </label>

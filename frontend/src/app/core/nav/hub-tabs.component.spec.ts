@@ -30,6 +30,7 @@ describe('HubTabsComponent', () => {
       'Applications',
       'Inbox review',
       'Interview',
+      'Pitch practice',
       'Outreach',
     ]);
     expect(links[0].getAttribute('href')).toBe('/dashboard/applications');

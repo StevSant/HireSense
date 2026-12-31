@@ -11,8 +11,8 @@ portals:
     categories: [ai-research]
 
   - name: Mistral
-    platform: lever
-    board_id: mistral
+    platform: ashby
+    board_id: mistral.ai
     categories: [ai-research]
 
   - name: Cohere
@@ -58,7 +58,7 @@ portals:
     categories: [dev-platforms]
 
   - name: Temporal
-    platform: greenhouse
+    platform: ashby
     board_id: temporal
     categories: [dev-platforms]
 
@@ -184,10 +184,12 @@ portals:
     board_id: asana
     categories: [general]
 
-  # --- SmartRecruiters (verified board_id) ---
+  # --- Workday (public careers URL) ---
   - name: Visa
-    platform: smartrecruiters
-    board_id: Visa
+    platform: workday
+    board_id: visa
+    careers_url: https://visa.wd5.myworkdayjobs.com/Visa
+    search: backend engineer
     categories: [general, fintech]
 
   # --- Recruitee (verified board_ids) ---
@@ -218,7 +220,7 @@ portals:
   - name: Globant
     platform: globant
     board_id: globant
-    careers_url: https://career.globant.com/
+    careers_url: https://career-legacy.globant.com/
     categories: [latam, consulting, software-services]
 
   - name: Thoughtworks
@@ -228,18 +230,9 @@ portals:
     categories: [consulting, software-services]
 
   - name: Cognizant
-    platform: scraper
+    platform: xml_feed
     board_id: cognizant
-    careers_url: https://careers.cognizant.com/global-en/jobs
-    render: http
-    selectors:
-      job_links: "a[href*='/jobs/']"
-      href_regex: "/jobs/\\d+"
-      skip_detail: "true"
-      max_jobs: "100"
-      title: "h1"
-      location: "[class*='location'], [data-ph-at-id='jobLocation']"
-      description: "main, article, [class*='job']"
+    careers_url: https://careers.cognizant.com/global-en/jobs/xml/?rss=true
     categories: [consulting, software-services]
 
   - name: Fintual

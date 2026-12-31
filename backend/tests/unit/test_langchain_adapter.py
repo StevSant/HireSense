@@ -159,3 +159,35 @@ async def test_stream_yields_chunks() -> None:
         chunks.append(chunk)
 
     assert chunks == ["Hello", " world"]
+
+
+_BLOCKS = [
+    {"type": "thinking", "thinking": "private reasoning", "signature": "s"},
+    {"type": "text", "text": "Hello "},
+    {"type": "text", "text": "world"},
+]
+
+
+@pytest.mark.asyncio
+async def test_generate_returns_only_the_text_of_block_content() -> None:
+    """Models that think reply with content blocks instead of a plain string."""
+    model = AsyncMock()
+    model.ainvoke.return_value = AIMessage(content=_BLOCKS)
+
+    result = await LangChainLLMAdapter(model=model).generate("hi")
+
+    assert result.content == "Hello world"
+
+
+@pytest.mark.asyncio
+async def test_stream_yields_only_the_text_of_block_content() -> None:
+    async def fake_astream(messages):
+        yield AIMessage(content=_BLOCKS[:1])
+        yield AIMessage(content=_BLOCKS[1:])
+
+    model = AsyncMock()
+    model.astream = fake_astream
+
+    chunks = [chunk async for chunk in LangChainLLMAdapter(model=model).stream("hi")]
+
+    assert chunks == ["Hello world"]

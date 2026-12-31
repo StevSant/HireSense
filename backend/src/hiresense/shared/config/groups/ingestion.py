@@ -38,11 +38,22 @@ class IngestionSettings(BaseSettings):
     # request with the ?min_score= query param. Keep persistence independent:
     # match scores are profile-dependent and must not be used to delete jobs.
     ingestion_min_match_score: float = Field(default=0.4, ge=0.0, le=1.0)
+    # How far below the default minimum a job without an LLM score may sit and
+    # still be listed. Not applied when the request sets its own min_score.
+    ingestion_rough_score_margin: float = Field(default=0.15, ge=0.0, le=1.0)
 
     # Hard cap on the ?page_size accepted by job-listing endpoints. Values
     # above this are clamped server-side to bound per-request memory and
     # scoring cost.
     ingestion_max_page_size: int = 100
+
+    # Path to a file exported from the USCIS H-1B Employer Data Hub. When set,
+    # US roles at employers with approved new H-1B petitions get the
+    # "past sponsor" route. Blank leaves every employer's record unknown.
+    h1b_employer_data_path: str = ""
+
+    # Yearly US-dollar salary from which a role ranks higher in "Move to US".
+    relocation_salary_target_usd: int = 100_000
 
     # Cold-start fairness for the all-sources match ranking: on a full rescore,
     # LLM quick-score the top-N heuristic jobs of EVERY source (in addition to
@@ -62,12 +73,17 @@ class IngestionSettings(BaseSettings):
     # 0 disables the pass.
     ingestion_match_scoring_window: int = 100
 
-    # Hide job listings whose posted_date is older than this many days (stale /
-    # re-surfaced postings — e.g. WeWorkRemotely keeps the original RSS pubDate
-    # while the site shows a bumped date). Jobs with no posted_date are never
-    # hidden (unknown age). Override per request with ?max_age_days=. Default 0
-    # disables the filter; the shipped .env sets 365 (hide > 1 year old).
-    ingestion_max_job_age_days: int = 0
+    # Never save job-board listings posted more than this many days ago, and hide
+    # (and never score) saved ones that pass the limit. Technical roles take roughly two months to fill, so an aggregator copy
+    # still up after 90 days is more likely abandoned than open. Jobs with no
+    # posted date are never hidden (unknown age). Override per request with
+    # ?max_age_days=. 0 disables.
+    ingestion_max_job_age_days: int = Field(default=90, ge=0, le=3650)
+
+    # The same limit for jobs read from a company's own careers portal. Looser,
+    # because the company itself still lists the role and removed ones are closed
+    # by the scan. 0 disables.
+    ingestion_max_portal_job_age_days: int = Field(default=180, ge=0, le=3650)
 
     # Ingestion cooldown (seconds between manual triggers)
     ingestion_cooldown_seconds: int = 300

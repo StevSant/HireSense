@@ -6,6 +6,7 @@ from typing import Any
 
 from hiresense.ingestion.domain.candidate_level import infer_candidate_level
 from hiresense.ingestion.domain.models import NormalizedJob
+from hiresense.ingestion.domain.posting_text import EXCERPT_VERSION, posting_excerpt
 from hiresense.ingestion.domain.profile_hash import score_profile_hash
 from hiresense.ingestion.domain.quick_match_result import QuickMatchResult
 from hiresense.ingestion.domain.quick_match_verdict import QuickMatchVerdict
@@ -16,10 +17,6 @@ from hiresense.shared.ports import LLMPort
 
 logger = logging.getLogger(__name__)
 
-# Candidate summary truncation inside the batched prompt (module constant,
-# mirrors the prompt-truncation style used by the semantic scorer).
-_SUMMARY_CHAR_LIMIT = 2500
-
 
 def _quick_prompt_fingerprint() -> str:
     """Identity of the static rubric half of the prompt.
@@ -28,7 +25,7 @@ def _quick_prompt_fingerprint() -> str:
     profile and is covered by profile_hash. Only the rubric needs to
     invalidate cached scores when it changes.
     """
-    return prompt_fingerprint(render_quick_scoring_system_prompt())
+    return prompt_fingerprint(f"{render_quick_scoring_system_prompt()}\n{EXCERPT_VERSION}")
 
 
 def _verdict_from_score(score: float) -> QuickMatchVerdict:
@@ -73,18 +70,25 @@ class QuickScoringService:
         llm: LLMPort | None,
         cache_repo: Any,
         batch_size: int = 20,
-        job_char_limit: int = 1500,
+        job_char_limit: int = 3500,
+        summary_char_limit: int = 9000,
         concurrency: int = 4,
     ) -> None:
         self._llm = llm
         self._cache_repo = cache_repo
         self._batch_size = max(1, batch_size)
         self._job_char_limit = job_char_limit
+        self._summary_char_limit = summary_char_limit
         # Cap concurrent LLM chunk calls so a large rescore (many cache misses
         # fanned out over several batch-sized chunks) can't fire one request per
         # chunk all at once and trip the provider's rate limit. Mirrors
         # JobQualityClassifier's max_concurrency.
         self._concurrency = max(1, concurrency)
+
+    @property
+    def can_score(self) -> bool:
+        """Whether unscored jobs can get an LLM score at all."""
+        return self._llm is not None
 
     async def score_page(
         self,
@@ -160,8 +164,8 @@ class QuickScoringService:
             return []
         return self._parse(response, chunk)
 
-    @staticmethod
     def _build_system_prompt(
+        self,
         candidate_skills: list[str],
         candidate_summary: str,
         level: str,
@@ -177,7 +181,7 @@ class QuickScoringService:
         stay in the user prompt (`_build_prompt`).
         """
         skills = ", ".join(s for s in candidate_skills if s) or "(none listed)"
-        summary = (candidate_summary or "").strip()[:_SUMMARY_CHAR_LIMIT] or "(no summary)"
+        summary = (candidate_summary or "").strip()[: self._summary_char_limit] or "(no summary)"
         candidate_block = "\n".join(
             [
                 "CANDIDATE",
@@ -193,7 +197,7 @@ class QuickScoringService:
         lines = ["JOBS (score every one; echo its ref number):"]
         for ref, job in enumerate(chunk, start=1):
             job_skills = ", ".join(s for s in job.skills if s) or "(none listed)"
-            desc = (job.description or "").strip()[: self._job_char_limit]
+            desc = posting_excerpt(job.description, self._job_char_limit)
             lines.append(f"[{ref}] {job.title} @ {job.company or 'Unknown'}")
             lines.append(f"    Listed skills: {job_skills}")
             lines.append(f"    Description: {desc}")

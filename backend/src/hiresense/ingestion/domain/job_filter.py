@@ -1,22 +1,21 @@
 from __future__ import annotations
 
 import math
-import re
 from datetime import datetime, timedelta, timezone
 
 from pydantic import BaseModel
 
+from hiresense.ingestion.domain.can_apply_from import can_apply_from
+from hiresense.ingestion.domain.job_signals import read_job_signals
 from hiresense.ingestion.domain.job_sort import sort_jobs
 from hiresense.ingestion.domain.models import NormalizedJob
 from hiresense.ingestion.domain.opportunity import (
     InternationalPathway,
     OpportunityType,
-    classify_opportunity_type,
-    international_pathways,
 )
+from hiresense.ingestion.domain.prior_application import PriorApplication
 from hiresense.ingestion.domain.seniority import (
     SeniorityLevel,
-    detect_seniority,
     extract_min_years,
 )
 from hiresense.shared.kernel import as_utc
@@ -40,6 +39,9 @@ class JobQueryParams(BaseModel):
     # scored, e.g. no profile) are passed through because there is no score
     # against which to apply a profile-dependent threshold.
     min_score: float | None = None
+    # Floor for jobs that only have a rough score (no LLM score yet). None means
+    # they are held to ``min_score`` like the rest.
+    rough_min_score: float | None = None
     # Seniority filter. When set, only jobs whose detected seniority is in
     # this set are returned. UNKNOWN passes through unless explicitly excluded.
     seniority_levels: list[SeniorityLevel] | None = None
@@ -71,6 +73,20 @@ class PaginatedResult(BaseModel):
     # Per-job count of imported LinkedIn connections at the job's company
     # (normalized match). Only jobs with at least one connection appear.
     connections_by_job: dict[str, int] = {}
+    # The candidate's latest application to the job's company (normalized match).
+    # Only jobs at a company already applied to appear.
+    prior_applications_by_job: dict[str, PriorApplication] = {}
+
+
+def meets_min_score(job: NormalizedJob, params: JobQueryParams) -> bool:
+    """Whether a job clears the score floor that applies to its kind of score.
+
+    A job with no score passes: there is nothing profile-dependent to compare.
+    """
+    floor = params.min_score
+    if job.llm_score is None and params.rough_min_score is not None:
+        floor = params.rough_min_score
+    return floor is None or job.match_score is None or job.match_score >= floor
 
 
 def filter_and_paginate(
@@ -124,40 +140,28 @@ def filter_and_paginate(
         ]
 
     if params.min_score is not None:
-        threshold = params.min_score
         # Apply the floor to every persisted score. The old semantic-score
         # exemption allowed clearly irrelevant jobs to leak into the default
         # list indefinitely, especially after a score-only sort or restart.
         # Jobs with no score still pass so a profile can be added later.
-        filtered = [j for j in filtered if j.match_score is None or j.match_score >= threshold]
+        filtered = [j for j in filtered if meets_min_score(j, params)]
 
     if params.seniority_levels:
         allowed = set(params.seniority_levels)
-        filtered = [j for j in filtered if detect_seniority(j.title, j.description) in allowed]
+        filtered = [j for j in filtered if read_job_signals(j).level in allowed]
 
     if params.max_years_experience is not None:
         cap = params.max_years_experience
-        filtered = [j for j in filtered if (extract_min_years(j.description) or 0) <= cap]
+        filtered = [
+            j for j in filtered if (extract_min_years(j.experience_requirement) or 0) <= cap
+        ]
 
     if params.opportunity_type:
-        filtered = [
-            j
-            for j in filtered
-            if classify_opportunity_type(j.employment_type, j.title, j.description)
-            == params.opportunity_type
-        ]
+        filtered = [j for j in filtered if j.opportunity_type == params.opportunity_type.value]
 
     if params.international_pathway:
         filtered = [
-            j
-            for j in filtered
-            if params.international_pathway.value
-            in international_pathways(
-                visa_sponsorship_available=j.visa_sponsorship_available,
-                remote_modality=j.remote_modality,
-                countries=j.countries,
-                location=j.location,
-            )
+            j for j in filtered if params.international_pathway.value in j.international_pathways
         ]
 
     if params.max_age_days is not None and params.max_age_days > 0:
@@ -175,82 +179,8 @@ def filter_and_paginate(
         filtered = [j for j in filtered if _fresh_enough(j)]
 
     if params.strict_location and params.user_location:
-        user_loc = params.user_location.strip().lower()
-        # Genuinely-open remote keywords. NOTE: bare "remote" is deliberately
-        # NOT here — a posting can be "remote" yet restricted to a country
-        # ("Remote (US)"), so the word "remote" alone never implies worldwide.
-        open_keywords = ("worldwide", "anywhere", "global")
-        # Parenthetical qualifiers that describe a work-mode / employment-type
-        # rather than a geographic restriction. These must NOT exclude an
-        # otherwise-worldwide remote role (e.g. "100% Remote (Full-time)").
-        non_geo_qualifiers = (
-            "remote",
-            "onsite",
-            "on-site",
-            "on site",
-            "hybrid",
-            "full",
-            "part",
-            "contract",
-            "freelance",
-            "permanent",
-            "temporary",
-            "intern",
-        )
-
-        def _matches_country(job: NormalizedJob) -> bool:
-            # Remote roles restricted to specific countries must honor that
-            # restriction — e.g. getonbrd "remote_local" surfaces as
-            # "Remote (Chile)" with countries=["Chile"]; an Ecuador user can't
-            # apply, so don't show it. A remote role with NO country list is
-            # worldwide → applyable from anywhere.
-            if job.remote_modality == "remote":
-                if job.countries:
-                    return any(user_loc == c.strip().lower() for c in job.countries)
-                return True
-            # Hybrid / on-site with a structured countries list: must be one
-            # of those countries. The list is authoritative.
-            if job.countries:
-                return any(user_loc == c.strip().lower() for c in job.countries)
-            # Free-text fallback for sources that don't expose structured
-            # data (linkedin, hn_hiring, etc.).
-            loc = (job.location or "").lower()
-            if not loc:
-                return True
-            # The user's own country named anywhere in the text → applyable.
-            if user_loc in loc:
-                return True
-            # Genuinely-open remote → applyable from anywhere.
-            if any(kw in loc for kw in open_keywords):
-                return True
-            # A geographic qualifier in parentheses restricts the role to that
-            # place, even when it's remote: boards write "Remote (US)",
-            # "REMOTE (US) or San Diego", "NYC or Remote (US)". The user's
-            # country wasn't matched above, so such a role isn't applyable.
-            # Qualifiers that are open keywords ("(Global)") or pure work-mode /
-            # employment tags ("(Full-time)", "(Remote)") are not restrictions.
-            #
-            # An explicit parenthetical geo-lock is the ONLY thing that hides a
-            # free-text-location job. A bare location string ("United States",
-            # "New York, NY") is NOT treated as a hard restriction: sources like
-            # linkedin/hn_hiring let you submit an application internationally
-            # even when the listing names a foreign city, so the "jobs I can
-            # apply to" filter keeps them. Structured remote/country data (the
-            # branches above) is still authoritative — that's the explicit lock.
-            for qualifier in re.findall(r"\(([^)]*)\)", loc):
-                q = qualifier.strip()
-                if not q:
-                    continue
-                if any(kw in q for kw in open_keywords):
-                    continue
-                if any(kw in q for kw in non_geo_qualifiers):
-                    continue
-                return False
-            # No explicit parenthetical geo-lock → applyable (bare "remote",
-            # bare foreign city, etc. all pass for unstructured sources).
-            return True
-
-        filtered = [j for j in filtered if _matches_country(j)]
+        home = params.user_location
+        filtered = [j for j in filtered if can_apply_from(j, home)]
 
     filtered = sort_jobs(filtered, params.sort)
 

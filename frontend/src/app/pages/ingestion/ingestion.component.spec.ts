@@ -118,6 +118,30 @@ describe('IngestionComponent — connections badge', () => {
     expect(badge!.getAttribute('title')).toContain('3 LinkedIn connections');
   });
 
+  it('says when the user already applied to the company', () => {
+    const fixture = TestBed.createComponent(IngestionComponent);
+    fixture.detectChanges();
+    flushBootstrapGets(httpMock);
+    httpMock
+      .expectOne((r) => r.url === `${environment.apiUrl}/ingestion/jobs`)
+      .flush({
+        ...jobsPayload(),
+        prior_applications_by_job: {
+          'job-1': {
+            title: 'Python Developer',
+            status: 'rejected',
+            applied_at: '2026-08-23T12:00:00Z',
+          },
+        },
+      });
+
+    fixture.detectChanges();
+
+    const note = (fixture.nativeElement as HTMLElement).querySelector('.prior-application');
+    expect(note?.textContent?.trim()).toBe('Applied Aug 23, 2026 · rejected');
+    expect(note?.getAttribute('title')).toContain('Python Developer');
+  });
+
   it('cancels the in-flight job request when a newer one starts (last wins)', () => {
     const fixture = TestBed.createComponent(IngestionComponent);
     const component = fixture.componentInstance;
@@ -157,7 +181,7 @@ describe('IngestionComponent — fetch completion feedback', () => {
 
   afterEach(() => httpMock.verify());
 
-  it('reports new jobs and reloads the saved list without rescoring after fetch completes', () => {
+  it('reports new jobs and reloads the saved list before scoring after fetch completes', () => {
     const fixture = TestBed.createComponent(IngestionComponent);
     const component = fixture.componentInstance;
     fixture.detectChanges();
@@ -173,6 +197,11 @@ describe('IngestionComponent — fetch completion feedback', () => {
         r.url === `${environment.apiUrl}/ingestion/jobs` && r.params.get('rescore') === 'false',
     );
     reload.flush(jobsPayload());
+    httpMock
+      .expectOne(
+        (r) => r.url === `${environment.apiUrl}/ingestion/jobs` && !r.params.has('rescore'),
+      )
+      .flush(jobsPayload());
 
     expect(component.fetching()).toBe(false);
     expect(component.fetchNotice()).toContain('3 new job(s)');

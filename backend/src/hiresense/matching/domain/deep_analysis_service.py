@@ -4,6 +4,7 @@ import logging
 from typing import Any
 
 from hiresense.ingestion.domain.models import NormalizedJob
+from hiresense.ingestion.domain.posting_text import EXCERPT_VERSION, posting_excerpt
 from hiresense.ingestion.domain.profile_hash import score_profile_hash
 from hiresense.matching.domain.deep_analysis_result import DeepAnalysisResult
 from hiresense.matching.domain.deep_dimension import DeepDimension
@@ -16,7 +17,7 @@ logger = logging.getLogger(__name__)
 
 
 def _deep_prompt_fingerprint() -> str:
-    return prompt_fingerprint(render_deep_analysis_system_prompt())
+    return prompt_fingerprint(f"{render_deep_analysis_system_prompt()}\n{EXCERPT_VERSION}")
 
 
 def _str_list(raw: Any) -> list[str]:
@@ -92,7 +93,7 @@ class DeepAnalysisService:
         skills = ", ".join(s for s in candidate_skills if s) or "(none listed)"
         summary = (candidate_summary or "").strip() or "(no summary)"
         job_skills = ", ".join(s for s in job.skills if s) or "(none listed)"
-        desc = (job.description or "").strip()[: self._job_char_limit]
+        desc = posting_excerpt(job.description, self._job_char_limit)
         return (
             "CANDIDATE\n"
             f"Skills: {skills}\n"

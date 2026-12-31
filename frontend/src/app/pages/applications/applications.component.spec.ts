@@ -109,6 +109,21 @@ describe('ApplicationsComponent', () => {
     expect(rows.length).toBe(2);
   });
 
+  it('shows each stored status in its dropdown on first render', () => {
+    const { fixture } = mount({
+      list: () =>
+        of([
+          makeItem({ status: 'applied' }),
+          makeItem({ id: 'app-2', status: 'rejected' }),
+          makeItem({ id: 'app-3', status: 'saved' }),
+        ]),
+    });
+    const selects: HTMLSelectElement[] = Array.from(
+      fixture.nativeElement.querySelectorAll('tr.row select.status-select'),
+    );
+    expect(selects.map((select) => select.value)).toEqual(['applied', 'rejected', 'saved']);
+  });
+
   it('renders work mode, pay period, source, and posted date metadata', () => {
     const { fixture } = mount({
       list: () =>

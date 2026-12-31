@@ -35,7 +35,11 @@ async def generate(
 ) -> GenerateResponse:
     try:
         message = await service.generate(
-            body.application_id, contact_name=body.contact_name, channel=body.channel
+            body.application_id,
+            contact_name=body.contact_name,
+            channel=body.channel,
+            audience=body.audience,
+            video_url=str(body.video_url) if body.video_url else None,
         )
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc

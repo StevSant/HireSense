@@ -127,10 +127,11 @@ class CoreSettings(BaseSettings):
     # Separate sliding-window limiter for POST /auth/login so brute-forcing the
     # single admin credential is throttled independently of the expensive bucket
     # (auth no longer contends with ingestion/matching traffic). Keyed by client
-    # IP. Defaults: 5 attempts / 15 min (OWASP ASVS V2.2.1, CWE-307).
+    # IP; a successful login clears the count, so only failures add up.
+    # Defaults: 10 failed attempts / 5 min (CWE-307).
     login_rate_limit_enabled: bool = True
-    login_rate_limit_max_requests: int = 5
-    login_rate_limit_window_seconds: float = 900.0
+    login_rate_limit_max_requests: int = 10
+    login_rate_limit_window_seconds: float = 300.0
 
     # Upload
     max_upload_bytes: int = 10 * 1024 * 1024  # 10 MB

@@ -7,6 +7,7 @@ import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
+from hiresense.ingestion.domain.job_list_criteria import JobListCriteria
 from hiresense.ingestion.domain.models import NormalizedJob
 from hiresense.ingestion.domain.services import IngestionOrchestrator
 from hiresense.ingestion.domain.upsert_result import UpsertResult
@@ -467,3 +468,44 @@ def test_list_since_filters_by_status_on_both_implementations(repo):
 
         assert [j.url for j in impl.list_since(cutoff)] == ["https://x/open"]
         assert [j.url for j in impl.list_since(cutoff, status="closed")] == ["https://x/closed"]
+
+
+@pytest.mark.parametrize("in_memory", [False, True])
+def test_upsert_corrects_the_posted_date_of_an_unchanged_job(repo, in_memory):
+    store = InMemoryJobsRepository() if in_memory else repo
+    store.upsert(_job("a", posted_date=datetime(2026, 12, 10, tzinfo=timezone.utc)))
+
+    result = store.upsert(_job("a", posted_date=datetime(2025, 2, 10, tzinfo=timezone.utc)))
+    store.upsert(_job("a", posted_date=None))
+
+    assert result == UpsertResult.UNCHANGED
+    assert store.list_all()[0].posted_date.date().isoformat() == "2025-02-10"
+
+
+@pytest.mark.parametrize("in_memory", [False, True])
+def test_list_filtered_age_limit_keeps_undated_jobs(repo, in_memory):
+    store = InMemoryJobsRepository() if in_memory else repo
+    for job_id, posted in {
+        "old": datetime(2026, 2, 1, tzinfo=timezone.utc),
+        "new": datetime(2026, 12, 1, tzinfo=timezone.utc),
+        "undated": None,
+    }.items():
+        store.upsert(_job(job_id, source_id=job_id, posted_date=posted))
+
+    found = store.list_filtered(
+        JobListCriteria(oldest_posted=datetime(2026, 10, 1, tzinfo=timezone.utc))
+    )
+
+    assert {job.id for job in found} == {"new", "undated"}
+
+
+@pytest.mark.parametrize("in_memory", [False, True])
+def test_upsert_refreshes_board_facts_of_an_unchanged_job(repo, in_memory):
+    store = InMemoryJobsRepository() if in_memory else repo
+    store.upsert(_job("a"))
+
+    result = store.upsert(_job("a", source_metadata={"applicants": 12}))
+    store.upsert(_job("a"))
+
+    assert result == UpsertResult.UNCHANGED
+    assert store.list_all()[0].source_metadata == {"applicants": 12}

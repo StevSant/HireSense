@@ -30,6 +30,30 @@
           <option value="concise">Concise</option>
         </select>
       </div>
+      @if (languageTemplates().length > 0) {
+        <div class="field-inline">
+          <label for="apply-template">Start from:</label>
+          <select id="apply-template" (change)="onTemplateChange($event)">
+            @if (defaultTemplate(); as d) {
+              <option value="default" [selected]="template() === 'default'">
+                {{ d.name }} (default)
+              </option>
+            } @else {
+              <option value="default" [selected]="template() === 'default'">
+                No default template
+              </option>
+            }
+            @for (t of languageTemplates(); track t.id) {
+              @if (!t.is_default) {
+                <option [value]="t.id" [selected]="template() === t.id">{{ t.name }}</option>
+              }
+            }
+            @if (defaultTemplate()) {
+              <option value="none" [selected]="template() === 'none'">Write from scratch</option>
+            }
+          </select>
+        </div>
+      }
       <button class="btn-primary" (click)="generate()" [disabled]="generating()">
         @if (generating()) {
           Generating…

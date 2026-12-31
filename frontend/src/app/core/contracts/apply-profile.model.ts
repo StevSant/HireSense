@@ -11,6 +11,8 @@ export interface ApplyProfile {
   requires_visa_sponsorship: boolean | null;
   desired_salary: string | null;
   years_of_experience: number | null;
+  career_level?: 'intern' | 'junior' | 'mid' | 'senior' | 'lead' | null;
+  expected_graduation?: string | null;
   willing_to_relocate: boolean | null;
   start_availability: string | null;
   screening_answers: ScreeningAnswer[];

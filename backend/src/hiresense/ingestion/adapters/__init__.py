@@ -11,12 +11,14 @@ from hiresense.ingestion.adapters.globant_adapter import GlobantAdapter
 from hiresense.ingestion.adapters.greenhouse_adapter import GreenhouseAdapter
 from hiresense.ingestion.adapters.himalayas import HimalayasAdapter
 from hiresense.ingestion.adapters.hn_hiring import HNHiringAdapter
+from hiresense.ingestion.adapters.job_xml_feed_adapter import JobXmlFeedAdapter
 from hiresense.ingestion.adapters.jobicy import JobicyAdapter
 from hiresense.ingestion.adapters.lever_adapter import LeverAdapter
 from hiresense.ingestion.adapters.linkedin import LinkedInAdapter
 from hiresense.ingestion.adapters.recruitee_adapter import RecruiteeAdapter
 from hiresense.ingestion.adapters.remotive import RemotiveAdapter
 from hiresense.ingestion.adapters.smartrecruiters_adapter import SmartRecruitersAdapter
+from hiresense.ingestion.adapters.source_refused_error import SourceRefusedError
 from hiresense.ingestion.adapters.structured_import import (
     GlassdoorAdapter,
     IndeedAdapter,
@@ -33,6 +35,8 @@ from hiresense.ingestion.adapters.yc_jobs import YCJobsAdapter
 from hiresense.ingestion.adapters.ziprecruiter import ZipRecruiterAdapter
 
 __all__ = [
+    "SourceRefusedError",
+    "JobXmlFeedAdapter",
     "AdzunaAdapter",
     "ArbeitnowAdapter",
     "AshbyAdapter",

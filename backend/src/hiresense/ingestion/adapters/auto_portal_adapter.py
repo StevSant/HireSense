@@ -49,7 +49,7 @@ class AutoPortalAdapter:
             return "workday"
         if "thoughtworks.com" in host or "thoughtworks" in text:
             return "thoughtworks"
-        if "career.globant.com" in host or "globant" in text:
+        if "globant" in text:
             return "globant"
         return "scraper"
 

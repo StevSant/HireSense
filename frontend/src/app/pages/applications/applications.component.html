@@ -131,7 +131,7 @@
                   aria-label="Change status"
                 >
                   @for (s of statusOptions; track s) {
-                    <option [value]="s">{{ s | titlecase }}</option>
+                    <option [value]="s" [selected]="s === app.status">{{ s | titlecase }}</option>
                   }
                 </select>
               </td>

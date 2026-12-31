@@ -34,6 +34,8 @@ describe('LoginComponent', () => {
       ],
     });
     const fixture = TestBed.createComponent(LoginComponent);
+    fixture.componentInstance.username.set('admin');
+    fixture.componentInstance.password.set('secret');
     fixture.detectChanges();
     return fixture;
   }
@@ -102,7 +104,7 @@ describe('LoginComponent', () => {
 
     cmp.onSubmit();
 
-    expect(cmp.error()).toBe('Too many login attempts — wait a few minutes and try again.');
+    expect(cmp.error()).toBe('Too many failed attempts — try again in a few minutes.');
   });
 
   it('keeps loading true while the login request is in flight', () => {
@@ -116,5 +118,38 @@ describe('LoginComponent', () => {
     pending.next({ username: 'admin', role: 'admin' });
     pending.complete();
     expect(cmp.loading()).toBe(false);
+  });
+
+  it('sends exactly what was typed into the fields', async () => {
+    const login = vi.fn(() => of<SessionUser | null>({ username: 'bryan', role: 'admin' }));
+    const fixture = mount(makeAuth({ login }));
+    await fixture.whenStable();
+    const root = fixture.nativeElement as HTMLElement;
+
+    for (const [id, value] of [
+      ['username', 'bryan'],
+      ['password', 'typed-secret'],
+    ]) {
+      const input = root.querySelector<HTMLInputElement>(`#${id}`)!;
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+    }
+    root.querySelector('form')!.dispatchEvent(new Event('submit'));
+
+    expect(login).toHaveBeenCalledWith('bryan', 'typed-secret');
+  });
+
+  it('does not spend a login attempt on empty fields', () => {
+    const login = vi.fn();
+    const cmp = mount(makeAuth({ login })).componentInstance;
+    cmp.password.set('');
+
+    cmp.onSubmit();
+
+    expect(login).not.toHaveBeenCalled();
+    expect(cmp.loading()).toBe(false);
+    expect(cmp.error()).toBe(
+      'Enter your username and password. If you already did, reload the page and try again.',
+    );
   });
 });

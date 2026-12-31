@@ -284,6 +284,11 @@ describe('IngestionStore bootstrap', () => {
   });
 });
 
+/** The `rescore` argument of every job-list request, in order. */
+function rescoreFlags(queryJobs: { mock: { calls: unknown[][] } }): unknown[] {
+  return queryJobs.mock.calls.map((call) => call[5]);
+}
+
 describe('IngestionStore job list', () => {
   it('populates rows, totals and connections and clears the spinner', () => {
     const { store } = setup({
@@ -407,7 +412,7 @@ describe('IngestionStore query shape', () => {
       20,
       { keyword: 'rust', company: 'Acme', sort: 'match_desc' },
       false,
-      true,
+      false,
       false,
     );
   });
@@ -484,12 +489,12 @@ describe('IngestionStore query shape', () => {
       20,
       DEFAULT_SORT_FILTERS,
       false,
-      true,
+      false,
       false,
     );
   });
 
-  it('rescores from page one when the closed-jobs toggle changes', () => {
+  it('reloads from page one when the closed-jobs toggle changes', () => {
     const { store, queryJobs } = setup();
     store.init();
     store.goToPage(2);
@@ -503,12 +508,12 @@ describe('IngestionStore query shape', () => {
       20,
       DEFAULT_SORT_FILTERS,
       true,
-      true,
+      false,
       false,
     );
   });
 
-  it('rescores from page one when the low-quality toggle changes', () => {
+  it('reloads from page one when the low-quality toggle changes', () => {
     const { store, queryJobs } = setup();
     store.init();
     store.goToPage(2);
@@ -522,7 +527,7 @@ describe('IngestionStore query shape', () => {
       20,
       DEFAULT_SORT_FILTERS,
       false,
-      true,
+      false,
       true,
     );
   });
@@ -643,7 +648,7 @@ describe('IngestionStore portals and scanning', () => {
 
     expect(store.scanSummary()).toBe('Scan complete: 9 fetched, 4 new, 5 duplicates.');
     expect(store.scanning()).toBe(false);
-    expect(queryJobs).toHaveBeenCalledTimes(1);
+    expect(rescoreFlags(queryJobs)).toEqual([false, true]);
   });
 
   it('reports a failed scan without refreshing the job list', () => {
@@ -671,7 +676,7 @@ describe('IngestionStore portals and scanning', () => {
 });
 
 describe('IngestionStore fetch', () => {
-  it('reports the ingested count and refreshes without paying for a rescore', () => {
+  it('reports the ingested count, shows the saved list, then scores the new jobs', () => {
     const { store, queryJobs } = setup({
       fetchJobs: () => of({ count: 3, jobs: [makeJob({ id: 'job-new' })] }),
     });
@@ -682,15 +687,32 @@ describe('IngestionStore fetch', () => {
     expect(store.fetching()).toBe(false);
     expect(store.fetchNotice()).toContain('3 new job(s)');
     expect(store.isRecentlyFetched('job-new')).toBe(true);
-    expect(queryJobs).toHaveBeenLastCalledWith(
-      'boards',
-      1,
-      20,
-      DEFAULT_SORT_FILTERS,
-      false,
-      false,
-      false,
-    );
+    expect(rescoreFlags(queryJobs)).toEqual([false, true]);
+  });
+
+  it('keeps the saved list usable while new jobs are scored', () => {
+    const pending: Subject<PaginatedJobsResponse>[] = [];
+    const { store, queryJobs } = setup({
+      fetchJobs: () => of({ count: 1, jobs: [] }),
+      queryJobs: () => {
+        const subject = new Subject<PaginatedJobsResponse>();
+        pending.push(subject);
+        return subject.asObservable();
+      },
+    });
+    store.init();
+    store.fetchJobs();
+
+    pending[0].next(makePage([makeJob({ id: 'saved' })]));
+
+    expect(store.jobs().map((j) => j.id)).toEqual(['saved']);
+    expect(store.loading()).toBe(false);
+    expect(store.scoring()).toBe(true);
+
+    // Moving on replaces the background request with a plain read.
+    store.switchTab('portals');
+    expect(store.scoring()).toBe(false);
+    expect(rescoreFlags(queryJobs).at(-1)).toBe(false);
   });
 
   it('clears both spinners and skips the refresh when the fetch fails', () => {

@@ -38,6 +38,7 @@ dependencies = [
     "opentelemetry-instrumentation-fastapi>=0.63b1",
     "opentelemetry-instrumentation-sqlalchemy>=0.63b1",
     "opentelemetry-instrumentation-httpx>=0.63b1",
+    "defusedxml>=0.7.1",
 ]
 
 [project.optional-dependencies]

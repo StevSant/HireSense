@@ -223,3 +223,48 @@ async def test_getonboard_resolves_companies_concurrently_within_bound() -> None
     assert http.company_calls == 4
     assert http.max_inflight == 2  # concurrent (>1) yet never above the bound
     assert {j.raw_data["attributes"]["company_name"] for j in jobs} == set(names.values())
+
+
+@pytest.mark.asyncio
+async def test_getonboard_uses_the_company_sent_with_the_listing() -> None:
+    page = _jobs_page(9458)
+    page["data"][0]["attributes"]["company"]["data"]["attributes"] = {"name": "BC Tecnología"}
+    http = FakeHttpClient(page, {})
+    sink = _RecordingSink()
+    adapter = GetOnBoardAdapter(http_client=http, base_url="https://api", profile_sink=sink)
+
+    jobs = await adapter.fetch_jobs()
+
+    assert jobs[0].raw_data["attributes"]["company_name"] == "BC Tecnología"
+    assert not [url for url in http.calls if "/companies/" in url]
+    assert [record["company_name"] for record in sink.records] == ["BC Tecnología"]
+
+
+@pytest.mark.asyncio
+async def test_getonboard_retries_a_failed_company_lookup_on_the_next_fetch() -> None:
+    names: dict[str, str] = {}
+    adapter = GetOnBoardAdapter(
+        http_client=FakeHttpClient(_jobs_page(9458), names), base_url="https://api"
+    )
+    await adapter.fetch_jobs()
+
+    names["9458"] = "BC Tecnología"
+    jobs = await adapter.fetch_jobs()
+
+    assert "company_name" in jobs[0].raw_data["attributes"]
+
+
+@pytest.mark.asyncio
+async def test_getonboard_asks_for_the_names_of_the_allowed_places() -> None:
+    requested: list[dict] = []
+
+    class _RecordingClient(FakeHttpClient):
+        async def get(self, url: str, **kwargs) -> FakeResponse:
+            requested.append(kwargs.get("params") or {})
+            return await super().get(url, **kwargs)
+
+    http = _RecordingClient(_jobs_page(1), {"1": "Acme"})
+    await GetOnBoardAdapter(http_client=http, base_url="https://api").fetch_jobs()
+
+    assert "location_tenants" in requested[0]["expand"]
+    assert "location_regions" in requested[0]["expand"]

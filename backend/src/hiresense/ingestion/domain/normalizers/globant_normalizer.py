@@ -1,34 +1,33 @@
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from typing import Any
 
+from hiresense.ingestion.domain.html_stripper import strip_html
 from hiresense.ingestion.domain.models import RawJobListing
+
+_DATE_FORMAT = "%a %b %d %H:%M:%S UTC %Y"
 
 
 class GlobantNormalizer:
     def normalize(self, raw: RawJobListing) -> dict[str, Any]:
         d = raw.raw_data
-        source_id = str(d.get("jobReqId") or raw.source_id)
-        location_parts = [p for p in [d.get("location"), d.get("country")] if p]
-        areas = d.get("area") or []
-        department = None
-        if isinstance(areas, list) and areas:
-            first = areas[0]
-            if isinstance(first, dict):
-                department = first.get("label")
-            else:
-                department = str(first)
         return {
-            "title": d.get("jobTitle") or "",
-            "company": d.get("company", "Globant"),
-            "description": d.get("jobDescription") or "",
+            "title": d.get("title", ""),
+            "company": d.get("company", ""),
+            "description": strip_html(d.get("description_html", "")),
             "skills": [],
-            "location": ", ".join(location_parts),
+            "location": d.get("location", ""),
             "salary_range": None,
-            "url": f"https://career.globant.com/?id={source_id}",
+            "url": d.get("url", ""),
             "language": "en",
-            "posted_date": d.get("createdDateTime"),
-            "department": department,
-            "remote_modality": None,
-            "countries": [d["country"]] if d.get("country") else [],
+            "posted_date": self._posted_date(d.get("date_posted")),
+            "department": None,
         }
+
+    @staticmethod
+    def _posted_date(value: str | None) -> datetime | None:
+        try:
+            return datetime.strptime(value or "", _DATE_FORMAT).replace(tzinfo=timezone.utc)
+        except ValueError:
+            return None

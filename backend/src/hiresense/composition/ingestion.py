@@ -24,6 +24,7 @@ from hiresense.ingestion.adapters import (
     HNHiringAdapter,
     IndeedAdapter,
     JobicyAdapter,
+    JobXmlFeedAdapter,
     LeverAdapter,
     LinkedInAdapter,
     MonsterAdapter,
@@ -42,6 +43,7 @@ from hiresense.ingestion.adapters import (
 )
 from hiresense.ingestion.api.provider import IngestionProvider
 from hiresense.ingestion.domain import (
+    HostRateLimiter,
     IngestionOrchestrator,
     JobEmbeddingIndexer,
     JobHistoryRecorder,
@@ -69,6 +71,7 @@ from hiresense.ingestion.domain.normalizers import (
     HNHiringNormalizer,
     IndeedNormalizer,
     JobicyNormalizer,
+    JobXmlFeedNormalizer,
     LeverNormalizer,
     LinkedInNormalizer,
     MonsterNormalizer,
@@ -88,12 +91,14 @@ from hiresense.ingestion.domain.normalizers import (
 from hiresense.ingestion.domain.quick_scoring_service import QuickScoringService
 from hiresense.ingestion.domain.source_health import SourceHealthTracker
 from hiresense.ingestion.infrastructure import (
+    CsvH1bEmployerIndex,
     JobHistoryRepository,
     JobMatchCacheRepository,
     JobsRepository,
     PlaywrightPageRenderer,
 )
 from hiresense.matching.domain.deep_analysis_service import DeepAnalysisService
+from hiresense.shared.adapters.http import RetryingAsyncClient
 
 
 @dataclass(frozen=True)
@@ -231,13 +236,15 @@ def build_ingestion(
         elif source_name == "ziprecruiter":
             sources.append(
                 ZipRecruiterAdapter(
-                    http_client=http_client,
+                    # Without retries: repeating a refused request prolongs the refusal.
+                    http_client=getattr(http_client, "wrapped", http_client),
                     mcp_url=s.ziprecruiter_mcp_url,
                     query=s.ziprecruiter_query,
                     location=s.ziprecruiter_location,
                     country=s.ziprecruiter_country,
                     remote_only=s.ziprecruiter_remote_only,
                     page_limit=s.ziprecruiter_page_limit,
+                    refusal_cooldown_minutes=s.ziprecruiter_refusal_cooldown_minutes,
                 )
             )
             normalizers["ziprecruiter"] = ZipRecruiterNormalizer()
@@ -315,12 +322,13 @@ def build_ingestion(
         source_concurrency=s.ingestion_source_concurrency,
         history=job_history_recorder,
         history_retention_days=s.job_history_retention_days,
+        max_job_age_days=s.ingestion_max_job_age_days,
     )
 
     # Job lookups / score persistence for the boards bucket. Shares the very
     # same repository instance as the orchestrator, so every other context can
     # read the corpus without holding the orchestrator itself.
-    job_query = JobQueryService(repository=boards_jobs_repo)
+    job_query = JobQueryService(repository=boards_jobs_repo, lookup_fallback=portals_jobs_repo)
 
     # URL-probe revalidation sweep for the boards bucket. Snapshot sources
     # (portals) get disappearance-based closure during ingestion, so the sweep
@@ -373,6 +381,10 @@ def build_ingestion(
         timeout=s.portal_scan_timeout,
     )
 
+    # For portals that need one request per job; paced per host.
+    portal_limiter = HostRateLimiter(
+        min_interval=s.portal_request_interval, concurrency=s.portal_detail_concurrency
+    )
     portal_adapters = {
         "greenhouse": GreenhouseAdapter(
             http_client=http_client,
@@ -405,8 +417,14 @@ def build_ingestion(
             timeout=s.portal_scan_timeout,
         ),
         "workday": WorkdayAdapter(
-            http_client=http_client,
+            http_client=RetryingAsyncClient(
+                getattr(http_client, "wrapped", http_client),
+                max_retries=s.http_max_retries,
+                base_delay=s.workday_retry_base_delay,
+                retry_status_codes=s.http_retry_status_codes,
+            ),
             timeout=s.portal_scan_timeout,
+            limiter=HostRateLimiter(min_interval=s.workday_request_interval, concurrency=1),
         ),
         "thoughtworks": ThoughtworksAdapter(
             http_client=http_client,
@@ -415,7 +433,12 @@ def build_ingestion(
         ),
         "globant": GlobantAdapter(
             http_client=http_client,
-            base_url=s.globant_api_url,
+            sitemap_url=s.globant_sitemap_url,
+            timeout=s.portal_scan_timeout,
+            limiter=portal_limiter,
+        ),
+        "xml_feed": JobXmlFeedAdapter(
+            http_client=http_client,
             timeout=s.portal_scan_timeout,
         ),
         "scraper": scraper_adapter,
@@ -432,6 +455,7 @@ def build_ingestion(
         "workday": WorkdayNormalizer(),
         "thoughtworks": ThoughtworksNormalizer(),
         "globant": GlobantNormalizer(),
+        "xml_feed": JobXmlFeedNormalizer(),
         "scraper": GenericScraperNormalizer(),
         "auto": GenericScraperNormalizer(),
     }
@@ -448,6 +472,7 @@ def build_ingestion(
         history=job_history_recorder,
         history_retention_days=s.job_history_retention_days,
         source_concurrency=s.ingestion_source_concurrency,
+        max_job_age_days=s.ingestion_max_portal_job_age_days,
     )
 
     from hiresense.ingestion.domain.semantic_pre_ranker import SemanticPreRanker
@@ -468,6 +493,7 @@ def build_ingestion(
         top_k_cap=s.prerank_top_k_cap,
         skill_weight=s.prerank_weight_skill,
         semantic_weight=s.prerank_weight_semantic,
+        level_penalty=s.prerank_level_penalty,
         preference=preference_query,
         profile_cache_size=s.semantic_profile_cache_size,
     )
@@ -478,6 +504,7 @@ def build_ingestion(
         cache_repo=match_cache_repo,
         batch_size=s.match_quick_batch_size,
         job_char_limit=s.match_quick_job_char_limit,
+        summary_char_limit=s.match_quick_summary_char_limit,
         concurrency=s.match_quick_concurrency,
     )
     deep_analysis = DeepAnalysisService(
@@ -509,6 +536,7 @@ def build_ingestion(
         revalidation_service=revalidation_service,
         backfill_service=backfill_service,
         job_history=job_history_repo,
+        h1b_index=CsvH1bEmployerIndex(s.h1b_employer_data_path),
     )
     return IngestionBuild(
         provider=provider,

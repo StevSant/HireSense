@@ -1,3 +1,4 @@
+from pydantic import Field
 from pydantic_settings import BaseSettings
 
 
@@ -11,10 +12,12 @@ class MatchingSettings(BaseSettings):
     # and normalize to ~0.571/0.429, the inverse of the intended blend.
     prerank_weight_skill: float = 0.4
     prerank_weight_semantic: float = 0.6
+    # Share of the rough score lost per level a role sits above the candidate.
+    prerank_level_penalty: float = Field(default=0.15, ge=0.0, le=1.0)
     # Maximum number of jobs passed to PgVectorStore.search() during pre-ranking.
     # A cap larger than the corpus keeps the global-ordering guarantee intact
     # while bounding ANN query cost on large data sets.
-    prerank_top_k_cap: int = 2000
+    prerank_top_k_cap: int = 20000
     # Bounds for the in-process embedding caches (LRU eviction). Job vectors
     # are ~3 KB each; profile entries are one per distinct profile text.
     semantic_job_cache_size: int = 2000

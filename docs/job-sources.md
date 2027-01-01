@@ -13,6 +13,7 @@ portals from `portals.yml`. Capability metadata is available at
 | `yc_jobs` | Public Work at a Startup Inertia JSON | URL probe | Role list via `YC_JOBS_ROLES`; optional company enrich |
 | `ziprecruiter` | Official Job Search MCP | URL probe | Read-only search; up to six offsets with five results per call; configure query/location/country |
 | `freshremoteroles` | Official RSS feed | URL probe | Off by default; fully remote jobs from the past seven days; narrow with `FRESHREMOTEROLES_DIRECTIONS` |
+| `weworkremotely` | Official RSS feeds | URL probe, declared expiry | Site-wide feed plus the category feeds in `WEWORKREMOTELY_CATEGORY_RSS_URLS` |
 | Existing boards | API / RSS / HTML | see capabilities | Remotive, Jobicy, Himalayas, … |
 
 ## Company portals

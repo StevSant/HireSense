@@ -28,6 +28,16 @@ class JobSourcesSettings(BaseSettings):
     himalayas_api_url: str = "https://himalayas.app/jobs/api"
     hn_algolia_api_url: str = "https://hn.algolia.com/api/v1"
     weworkremotely_rss_url: str = "https://weworkremotely.com/remote-jobs.rss"
+    # The feed above has only the ten newest jobs of each category. These feeds add
+    # the rest for the categories that matter; an empty list turns them off.
+    # The older remote-programming-jobs feed is left out on purpose: it omits the
+    # countries a job is limited to, so those jobs would look open to everyone.
+    weworkremotely_category_rss_urls: list[str] = [
+        "https://weworkremotely.com/categories/remote-full-stack-programming-jobs.rss",
+        "https://weworkremotely.com/categories/remote-back-end-programming-jobs.rss",
+        "https://weworkremotely.com/categories/remote-front-end-programming-jobs.rss",
+        "https://weworkremotely.com/categories/remote-devops-sysadmin-jobs.rss",
+    ]
     getonboard_api_url: str = "https://www.getonbrd.com/api/v0"
     # Getonbrd category IDs to ingest. Empty list falls back to /search/jobs
     # (no category filter). Tech-leaning defaults; widen via env if you want

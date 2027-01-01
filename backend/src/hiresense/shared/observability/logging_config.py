@@ -4,7 +4,7 @@ import logging
 from logging.config import dictConfig
 from typing import Any
 
-from opentelemetry.sdk._logs import LoggingHandler
+from opentelemetry.instrumentation.logging.handler import LoggingHandler
 
 from hiresense.shared.observability.trace_context_filter import TraceContextFilter
 

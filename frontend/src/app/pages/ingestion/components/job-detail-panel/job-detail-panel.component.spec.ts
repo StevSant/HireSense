@@ -111,7 +111,7 @@ describe('JobDetailPanelComponent', () => {
   it('emits track with the job id when Track is clicked', () => {
     const fixture = mount();
     let tracked: string | null = null;
-    fixture.componentInstance.track.subscribe((id) => (tracked = id));
+    fixture.componentInstance.trackRequested.subscribe((id) => (tracked = id));
 
     const trackBtn = Array.from(
       fixture.nativeElement.querySelectorAll('button.btn-action') as NodeListOf<HTMLButtonElement>,

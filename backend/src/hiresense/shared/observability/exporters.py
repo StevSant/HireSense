@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from opentelemetry.sdk._logs.export import ConsoleLogExporter, LogExporter
+from opentelemetry.sdk.logs.export import ConsoleLogRecordExporter, LogRecordExporter
 from opentelemetry.sdk.metrics.export import (
     ConsoleMetricExporter,
     PeriodicExportingMetricReader,
@@ -17,11 +17,11 @@ def build_span_exporter(endpoint: str, insecure: bool = False) -> SpanExporter:
     return OTLPSpanExporter(endpoint=endpoint, insecure=insecure)
 
 
-def build_log_exporter(endpoint: str, insecure: bool = False) -> LogExporter:
+def build_log_exporter(endpoint: str, insecure: bool = False) -> LogRecordExporter:
     """OTLP log exporter when an endpoint is set, else console."""
     if not endpoint:
-        return ConsoleLogExporter()
-    from opentelemetry.exporter.otlp.proto.grpc._log_exporter import OTLPLogExporter
+        return ConsoleLogRecordExporter()
+    from opentelemetry.exporter.otlp.proto.grpc.log_exporter import OTLPLogExporter
 
     return OTLPLogExporter(endpoint=endpoint, insecure=insecure)
 

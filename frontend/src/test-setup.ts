@@ -42,3 +42,10 @@ if (typeof window !== 'undefined' && window !== globalThis) {
     value: testLocalStorage,
   });
 }
+
+// jsdom does not implement object URLs, and Vitest's shim for them reads private
+// jsdom internals that moved in jsdom 31. No spec reads the bytes back, so a
+// unique opaque URL is enough and keeps the suite independent of both.
+let objectUrlCount = 0;
+URL.createObjectURL = () => `blob:test/${++objectUrlCount}`;
+URL.revokeObjectURL = () => undefined;

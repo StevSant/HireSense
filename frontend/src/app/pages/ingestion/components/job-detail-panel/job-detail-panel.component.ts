@@ -35,7 +35,7 @@ export class JobDetailPanelComponent {
   tracking = input<boolean>(false);
 
   closed = output<void>();
-  track = output<string>();
+  trackRequested = output<string>();
   feedbackSubmitted = output<FeedbackKind>();
 
   // Exposed for the template (shared single-source score util).
@@ -161,7 +161,7 @@ export class JobDetailPanelComponent {
   }
 
   onTrack(): void {
-    this.track.emit(this.job().id);
+    this.trackRequested.emit(this.job().id);
   }
 
   goToMatching(): void {

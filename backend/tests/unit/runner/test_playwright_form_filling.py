@@ -7,7 +7,7 @@ what it has already entered.
 
 import pytest
 
-from hiresense.runner import AgentLoop
+from hiresense.runner import AgentLoop, serialize_dom
 from hiresense.runner.playwright_driver import PlaywrightDriver
 from hiresense.submission.domain import AgentContext, FormAgentService, PageObservation
 
@@ -108,3 +108,31 @@ async def test_a_field_that_will_not_keep_its_value_escalates(page, tmp_path):
 
     assert client.kinds == ["upload_file", "fill_fields", "fill_fields"]
     assert client.completed[0] == "escalated"
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        "<option>Yes</option><option>No</option>",
+        "<option value=''>Select...</option><option>Yes</option><option>No</option>",
+        "<option value='' selected>Select...</option><option>Yes</option><option>No</option>",
+        "<option disabled>Select...</option><option>Yes</option><option>No</option>",
+    ],
+)
+async def test_an_untouched_dropdown_is_not_an_answer(page, options):
+    """A browser shows some option before anyone chooses one."""
+    await page.set_content(f"<select id='visa' required>{options}</select>")
+
+    async def current_value():
+        (field,) = serialize_dom(await _Driver(page).html(), url=_ORIGIN)["fields"]
+        return field["current_value"]
+
+    assert await current_value() is None
+    await page.select_option("#visa", label="No")
+    assert await current_value() == "No"
+
+
+async def test_an_option_the_page_preselected_counts_as_filled(page):
+    await page.set_content("<select id='c'><option>Peru</option><option selected>Chile</option>")
+    (field,) = serialize_dom(await _Driver(page).html(), url=_ORIGIN)["fields"]
+    assert field["current_value"] == "Chile"

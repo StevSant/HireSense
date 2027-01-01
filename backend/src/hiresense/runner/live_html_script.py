@@ -21,8 +21,15 @@ LIVE_HTML_SCRIPT = (
     if (tag === "textarea") {
       target.textContent = el.value;
     } else if (tag === "select") {
-      Array.from(el.options).forEach((option, n) => {
-        target.options[n].toggleAttribute("selected", option.selected);
+      const options = Array.from(el.options);
+      // With nothing preselected, browsers show the first enabled option. That
+      // is not an answer, and neither is a placeholder with an empty value.
+      const shownByDefault = options.some((option) => option.defaultSelected)
+        ? undefined
+        : options.find((option) => !option.disabled);
+      options.forEach((option, n) => {
+        const chosen = option.selected && option.value && option !== shownByDefault;
+        target.options[n].toggleAttribute("selected", Boolean(chosen));
       });
     } else if (el.type === "file") {
       const names = Array.from(el.files || [], (file) => file.name).join(", ");

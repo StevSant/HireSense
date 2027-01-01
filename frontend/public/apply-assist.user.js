@@ -35,11 +35,11 @@
   // field-matcher.ts LABEL_PATTERNS (the tested reference). Keep in sync.
   const LABEL_PATTERNS = {
     first_name: ['first name'],
-    last_name: ['last name'],
+    last_name: ['last name', 'apellido'],
     full_name: ['full name'],
     preferred_name: ['preferred name', 'preferred first name'],
-    email: ['email', 'e-mail'],
-    phone: ['phone', 'mobile', 'telephone'],
+    email: ['email', 'e-mail', 'correo electr'],
+    phone: ['phone', 'mobile', 'telephone', 'teléfono', 'telefono'],
     location: ['location', 'city', 'current location', 'where are you'],
     linkedin_url: ['linkedin'],
     github_url: ['github'],
@@ -53,9 +53,16 @@
   };
 
   // --- pure matching (mirror of field-matcher.ts) -------------------------
+  const startsAWord = (pattern, text) => {
+    for (let at = text.indexOf(pattern); at !== -1; at = text.indexOf(pattern, at + 1)) {
+      if (!/[\p{L}\p{N}_]$/u.test(text.slice(0, at))) return true;
+    }
+    return false;
+  };
+
   const labelMatches = (text, patterns) => {
     const hay = (text || '').toLowerCase();
-    return patterns.some((p) => hay.includes(p.toLowerCase()));
+    return patterns.some((p) => startsAWord(p.toLowerCase(), hay));
   };
   const formatValue = (v) => (typeof v === 'boolean' ? (v ? 'Yes' : 'No') : String(v));
   const buildFills = (prefill) =>

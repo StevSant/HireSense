@@ -25,6 +25,7 @@ TARGET_FINGERPRINT_SCRIPT = """
   if (tag === "textarea") rawType = "textarea";
   else if (tag === "select") rawType = "select";
   else if (tag === "button") rawType = (attr("type") || "submit").toLowerCase();
+  else if (attr("role").toLowerCase() === "combobox") rawType = "combobox";
   else rawType = (attr("type") || "text").toLowerCase();
 
   let label = null;

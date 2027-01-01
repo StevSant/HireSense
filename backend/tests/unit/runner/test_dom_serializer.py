@@ -128,3 +128,41 @@ def test_an_attached_file_counts_as_filled():
     obs = serialize_dom(html, url="https://x.test")
     (field,) = [f for f in obs["fields"] if f["field_type"] == "file"]
     assert field["current_value"] == "cv.pdf"
+
+
+def _fields(html):
+    return serialize_dom(html, url="https://x.test")["fields"]
+
+
+def test_a_searchable_dropdown_is_not_reported_as_a_text_box():
+    (field,) = _fields('<label for="v">Visa?</label><input id="v" type="text" role="combobox">')
+    assert field["field_type"] == "combobox"
+
+
+def test_an_unticked_checkbox_is_not_filled():
+    off, on = _fields(
+        '<input id="a" type="checkbox" value="yes" required>'
+        '<input id="b" type="checkbox" value="yes" checked>'
+    )
+    assert off["current_value"] is None
+    assert on["current_value"] == "yes"
+
+
+def test_one_chosen_radio_answers_its_whole_group():
+    fields = _fields(
+        '<input id="y" type="radio" name="g" value="yes" required>'
+        '<input id="n" type="radio" name="g" value="no" checked>'
+        '<input id="o" type="radio" name="other" value="x" required>'
+    )
+    assert [f["current_value"] for f in fields] == ["no", "no", None]
+
+
+def test_hidden_helper_inputs_are_not_questions():
+    """Greenhouse backs each required dropdown with an unlabelled, hidden input."""
+    (field,) = _fields(
+        '<body><label for="v">Visa?*</label>'
+        '<div><input id="v" type="text" role="combobox" aria-required="true">'
+        '<input required tabindex="-1" aria-hidden="true" value=""></div></body>'
+    )
+    assert field["selector"] == "#v"
+    assert field["required"] is True

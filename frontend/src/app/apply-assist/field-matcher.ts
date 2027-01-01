@@ -25,11 +25,11 @@ export interface FillTarget {
 
 export const LABEL_PATTERNS: Record<string, string[]> = {
   first_name: ['first name'],
-  last_name: ['last name'],
+  last_name: ['last name', 'apellido'],
   full_name: ['full name'],
   preferred_name: ['preferred name', 'preferred first name'],
-  email: ['email', 'e-mail'],
-  phone: ['phone', 'mobile', 'telephone'],
+  email: ['email', 'e-mail', 'correo electr'],
+  phone: ['phone', 'mobile', 'telephone', 'teléfono', 'telefono'],
   location: ['location', 'city', 'current location', 'where are you'],
   linkedin_url: ['linkedin'],
   github_url: ['github'],
@@ -42,10 +42,20 @@ export const LABEL_PATTERNS: Record<string, string[]> = {
   start_availability: ['availability', 'start date', 'notice period', 'when can you start'],
 };
 
-/** True when any pattern appears (case-insensitive substring) in the label. */
+function startsAWord(pattern: string, text: string): boolean {
+  for (let at = text.indexOf(pattern); at !== -1; at = text.indexOf(pattern, at + 1)) {
+    if (!/[\p{L}\p{N}_]$/u.test(text.slice(0, at))) return true;
+  }
+  return false;
+}
+
+/**
+ * True when any pattern starts a word in the label (case-insensitive), so that
+ * "location" is not found inside "relocation".
+ */
 export function labelMatches(labelText: string, patterns: string[]): boolean {
   const haystack = labelText.toLowerCase();
-  return patterns.some((p) => haystack.includes(p.toLowerCase()));
+  return patterns.some((p) => startsAWord(p.toLowerCase(), haystack));
 }
 
 /** Render a prefill value for a text input (booleans become Yes/No). */

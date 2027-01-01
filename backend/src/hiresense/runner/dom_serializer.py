@@ -281,6 +281,9 @@ def _field_type(element: Any) -> str:
         return "select"
     if element.name == "button":
         return (element.get("type") or "submit").casefold()
+    # A searchable dropdown: typing in it only filters, it never chooses.
+    if str(element.get("role") or "").casefold() == "combobox":
+        return "combobox"
     return (element.get("type") or "text").casefold()
 
 
@@ -298,9 +301,25 @@ def _is_required(element: Any) -> bool:
     )
 
 
+def _chosen_radio_value(element: Any) -> str | None:
+    """The value chosen in this radio's group: one answer covers all its buttons."""
+    group: list[Any] = [element]
+    if element.get("name"):
+        scope = element.find_parent("form") or element.find_parents()[-1]
+        group = scope.find_all("input", attrs={"type": "radio", "name": element["name"]})
+    for button in group:
+        if button.has_attr("checked"):
+            return button.get("value") or "on"
+    return None
+
+
 def _current_value(element: Any) -> str | None:
     if _field_type(element) == "file":
         return element.get(ATTACHED_FILES_ATTR) or None
+    if _field_type(element) == "checkbox":
+        return (element.get("value") or "on") if element.has_attr("checked") else None
+    if _field_type(element) == "radio":
+        return _chosen_radio_value(element)
     if element.name == "textarea":
         return element.get_text() or None
     if element.name == "select":
@@ -327,6 +346,9 @@ def serialize_dom(html: str, *, url: str, title: str = "") -> dict:
     for element in soup.find_all(["input", "textarea", "select", "button"]):
         field_type = _field_type(element)
         if field_type in _SKIP_TYPES:
+            continue
+        # Hidden from people on purpose: a widget's helper input, or a bot trap.
+        if field_type != "file" and str(element.get("aria-hidden") or "").casefold() == "true":
             continue
         selector = _selector_for(element)
         if selector is None:

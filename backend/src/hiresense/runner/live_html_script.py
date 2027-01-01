@@ -34,7 +34,9 @@ LIVE_HTML_SCRIPT = (
     } else if (el.type === "file") {
       const names = Array.from(el.files || [], (file) => file.name).join(", ");
       if (names) target.setAttribute("%s", names);
-    } else if (!["checkbox", "radio", "password"].includes(el.type)) {
+    } else if (["checkbox", "radio"].includes(el.type)) {
+      target.toggleAttribute("checked", el.checked);
+    } else if (el.type !== "password") {
       target.setAttribute("value", el.value);
     }
   });

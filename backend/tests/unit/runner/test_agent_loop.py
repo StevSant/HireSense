@@ -355,3 +355,14 @@ async def test_a_missing_pdf_escalates_instead_of_submitting_without_it():
     assert not any(call[0] == "upload" for call in driver.calls)
     assert client.completed[0] == "escalated"
     assert "cv PDF" in client.completed[1]["reason"]
+
+
+async def test_steps_that_undo_each_other_escalate_instead_of_looping():
+    """Filling one dropdown cleared the other, so no two steps in a row matched."""
+    driver = _Driver()
+    a = {"kind": "fill_fields", "fills": [{"selector": "#a", "value": "x"}]}
+    b = {"kind": "fill_fields", "fills": [{"selector": "#b", "value": "y"}]}
+    client = _Client([a, b] * 5)
+    await AgentLoop(client, driver, max_steps=10, submit_settle_ms=0).run(_attempt())
+    assert driver.calls.count(("fill", "#a", "x")) == 1
+    assert client.completed[0] == "escalated"

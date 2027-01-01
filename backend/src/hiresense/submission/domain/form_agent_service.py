@@ -27,6 +27,9 @@ _LETTER_LABEL_HINTS = ("cover letter", "covering letter", "carta")
 
 # Field types that carry a submit control rather than a value.
 _SUBMIT_TYPES = frozenset({"submit", "button"})
+# Fields answered by choosing. The runner can only type and attach files, so a
+# required one goes to a human instead of getting text it does not accept.
+_CHOICE_TYPES = frozenset({"select", "combobox", "checkbox", "radio"})
 _SUBMIT_LABEL_HINTS = ("submit", "apply", "send application", "enviar", "postular")
 
 
@@ -112,7 +115,9 @@ class FormAgentService:
             return upload
 
         unfilled = [
-            f for f in observation.fields if not f.is_filled and f.field_type not in _SUBMIT_TYPES
+            f
+            for f in observation.fields
+            if not f.is_filled and f.field_type not in _SUBMIT_TYPES | _CHOICE_TYPES
         ]
 
         deterministic = self._deterministic_fills(unfilled, context)
@@ -154,6 +159,11 @@ class FormAgentService:
                 continue
             key = match_canonical_key(field.label)
             if key is None or key not in context.prefill:
+                continue
+            # A yes/no answer does not fit every question that mentions its topic
+            # ("...if you would relocate, type 'relocating'"), so it is not copied
+            # blindly. A required field still reaches the answerer.
+            if isinstance(context.prefill[key], bool):
                 continue
             fills.append(
                 FieldAnswer(
@@ -208,6 +218,18 @@ class FormAgentService:
             return EscalateAction(
                 reason=f"A required file is not attached: {labels}",
                 fields=[f.selector for f in missing],
+            )
+
+        choices = [
+            f
+            for f in observation.fields
+            if f.field_type in _CHOICE_TYPES and f.required and not f.is_filled
+        ]
+        if choices:
+            labels = "; ".join(dict.fromkeys(f.label or f.selector for f in choices))
+            return EscalateAction(
+                reason=f"The agent cannot choose options yet. Finish this form by hand: {labels}",
+                fields=[f.selector for f in choices],
             )
 
         submit = _find_submit(observation)

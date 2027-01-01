@@ -69,7 +69,7 @@ class AgentLoop:
         attempt_id = attempt["id"]
         await self._driver.goto(attempt["target_url"])
 
-        previous: dict | None = None
+        entered: set[tuple[str, str]] = set()
         for step in range(self._max_steps):
             observation = serialize_dom(
                 await self._driver.html(),
@@ -99,13 +99,16 @@ class AgentLoop:
                 if kind == "submit":
                     await self._submit(attempt_id, action, observed)
                     return
-                if kind in ("fill_fields", "upload_file") and action == previous:
+                entries = self._entries(action)
+                repeated = entries & entered
+                if repeated:
                     raise TargetVerificationError(
-                        str(action.get("selector") or action["fills"][0]["selector"]),
+                        min(repeated)[0],
                         "The page did not keep what the agent entered, so it asked "
-                        "for the same step twice",
+                        "for the same entry twice",
                     )
-                previous = action
+                # A click may open another page that reuses the same selectors.
+                entered = set() if kind == "click" else entered | entries
                 await self._perform(attempt, action, observed)
             except TargetVerificationError as exc:
                 await self._escalate(attempt_id, exc)
@@ -131,6 +134,15 @@ class AgentLoop:
         except Exception:  # noqa: BLE001 - unverified means escalate, not proceed
             logger.exception("runner: challenge probe failed; escalating to be safe")
             return True
+
+    @staticmethod
+    def _entries(action: dict) -> set[tuple[str, str]]:
+        """What an action puts on the page, as (selector, value or document)."""
+        if action.get("kind") == "upload_file":
+            return {(action["selector"], action["artifact"])}
+        if action.get("kind") == "fill_fields":
+            return {(fill["selector"], fill["value"]) for fill in action["fills"]}
+        return set()
 
     @staticmethod
     def _index_fields(observation: dict) -> dict[str, list[dict]]:

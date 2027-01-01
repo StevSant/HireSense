@@ -64,3 +64,9 @@ def test_spanish_labels_match(label, key) -> None:
 def test_bare_nombre_is_not_taken_for_the_first_name() -> None:
     """It also starts "Nombre de la empresa" and "Nombre completo"."""
     assert match_canonical_key("Nombre de la empresa") is None
+
+
+def test_location_is_not_matched_inside_relocation() -> None:
+    """It put the candidate's city in "Are you open to relocation?"."""
+    assert match_canonical_key("Are you open to relocation for this role?") == "willing_to_relocate"
+    assert match_canonical_key("Current location") == "location"

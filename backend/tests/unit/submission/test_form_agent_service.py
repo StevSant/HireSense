@@ -329,3 +329,41 @@ async def test_never_submits_with_a_required_file_missing():
     assert isinstance(action, EscalateAction)
     assert "Transcript" in action.reason
     assert action.fields == ["#t"]
+
+
+async def test_a_yes_no_answer_is_never_typed_into_a_text_field():
+    """It typed "True" as the address the candidate would work from."""
+    obs = _obs(
+        [
+            FormField(
+                selector="#address",
+                label='Address you plan to work from? If you would relocate, type "relocating".',
+                field_type="text",
+            ),
+            _control("Submit application", "submit"),
+        ]
+    )
+    action = await _svc().next_action(
+        observation=obs, context=_ctx(prefill={"willing_to_relocate": True})
+    )
+    assert isinstance(action, SubmitAction)
+
+
+@pytest.mark.parametrize("field_type", ["select", "combobox", "checkbox", "radio"])
+async def test_a_required_choice_goes_to_a_human_after_the_rest_is_filled(field_type):
+    choice = FormField(
+        selector="#visa", label="Visa sponsorship?", field_type=field_type, required=True
+    )
+    email = FormField(selector="#e", label="Email", field_type="text", required=True)
+    ctx = _ctx(prefill={"email": "a@b.com", "requires_visa_sponsorship": True})
+
+    first = await _svc().next_action(observation=_obs([choice, email]), context=ctx)
+    assert isinstance(first, FillFieldsAction)
+    assert [f.selector for f in first.fills] == ["#e"]
+
+    filled = email.model_copy(update={"current_value": "a@b.com"})
+    obs = _obs([choice, filled, _control("Submit application", "submit")])
+    second = await _svc().next_action(observation=obs, context=ctx)
+    assert isinstance(second, EscalateAction)
+    assert second.fields == ["#visa"]
+    assert "Visa sponsorship?" in second.reason

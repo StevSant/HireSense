@@ -7,6 +7,12 @@ describe('field-matcher', () => {
       expect(labelMatches('Your E-Mail', ['email', 'e-mail'])).toBe(true);
     });
 
+    it('only matches at the start of a word', () => {
+      expect(labelMatches('Open to relocation?', ['location'])).toBe(false);
+      expect(labelMatches('Current location', ['location'])).toBe(true);
+      expect(labelMatches('Relocation or location', ['location'])).toBe(true);
+    });
+
     it('does not match unrelated labels', () => {
       expect(labelMatches('Cover Letter', ['first name'])).toBe(false);
     });

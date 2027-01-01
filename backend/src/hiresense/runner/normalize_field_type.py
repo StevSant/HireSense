@@ -3,7 +3,16 @@ from __future__ import annotations
 # Input types the server understands as distinct value kinds. Anything else an
 # employer page invents (`type="foo"`) is reported as plain text.
 _VALUE_TYPES = ("text", "email", "tel", "url", "number", "date", "password", "search")
-_STRUCTURAL_TYPES = ("textarea", "select", "file", "checkbox", "radio", "submit", "button")
+_STRUCTURAL_TYPES = (
+    "textarea",
+    "select",
+    "combobox",
+    "file",
+    "checkbox",
+    "radio",
+    "submit",
+    "button",
+)
 
 
 def normalize_field_type(raw_type: str) -> str:

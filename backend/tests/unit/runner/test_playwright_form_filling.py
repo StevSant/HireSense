@@ -136,3 +136,15 @@ async def test_an_option_the_page_preselected_counts_as_filled(page):
     await page.set_content("<select id='c'><option>Peru</option><option selected>Chile</option>")
     (field,) = serialize_dom(await _Driver(page).html(), url=_ORIGIN)["fields"]
     assert field["current_value"] == "Chile"
+
+
+async def test_a_ticked_checkbox_and_a_dropdown_read_the_same_in_page_and_target(page):
+    await page.set_content(
+        "<input id='ok' type='checkbox' value='yes'><input id='v' role='combobox'>"
+    )
+    await page.check("#ok")
+    driver = _Driver(page)
+    box, dropdown = serialize_dom(await driver.html(), url=_ORIGIN)["fields"]
+    assert box["current_value"] == "yes"
+    assert dropdown["field_type"] == "combobox"
+    assert (await driver.describe_target("#v"))["field_type"] == "combobox"

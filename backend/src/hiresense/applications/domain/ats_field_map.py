@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import re
+
 from hiresense.applications.domain.field_fill import FieldFill
 
 # Canonical Apply Assist field key -> lowercase label substrings a client matches
@@ -26,19 +28,24 @@ _LABEL_PATTERNS: dict[str, list[str]] = {
 }
 
 
+def _starts_a_word(pattern: str, text: str) -> bool:
+    """So that "location" is not found inside "relocation"."""
+    return re.search(rf"(?<!\w){re.escape(pattern)}", text) is not None
+
+
 def match_canonical_key(label: str) -> str | None:
     """Map a form field's visible label onto a canonical profile key.
 
     The per-field counterpart to `build_autofill_plan`, for clients that walk a
     live form rather than build a plan up front. Returns the first canonical key
-    whose label patterns appear in `label`, or None when nothing matches.
+    whose label patterns start a word in `label`, or None when nothing matches.
     Exposed publicly so other modules never reach into `_LABEL_PATTERNS`.
     """
     haystack = (label or "").casefold()
     if not haystack:
         return None
     for key, patterns in _LABEL_PATTERNS.items():
-        if any(pattern in haystack for pattern in patterns):
+        if any(_starts_a_word(pattern, haystack) for pattern in patterns):
             return key
     return None
 

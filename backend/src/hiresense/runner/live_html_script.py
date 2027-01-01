@@ -1,0 +1,38 @@
+from __future__ import annotations
+
+# Marks a file input with the names of the files attached to it.
+ATTACHED_FILES_ATTR = "data-hiresense-files"
+
+# Returns the page's HTML with what each control holds right now written into
+# it. Plain page HTML only carries the values a page was served with: text typed
+# by the agent and files it attached live in DOM properties, so without this the
+# agent sees its own fills as empty fields and repeats them. The values go into
+# a copy; the live page is never modified. Passwords are left out.
+LIVE_HTML_SCRIPT = (
+    """
+() => {
+  const CONTROLS = "input, textarea, select";
+  const copy = document.documentElement.cloneNode(true);
+  const live = document.documentElement.querySelectorAll(CONTROLS);
+  const copied = copy.querySelectorAll(CONTROLS);
+  live.forEach((el, i) => {
+    const target = copied[i];
+    const tag = el.tagName.toLowerCase();
+    if (tag === "textarea") {
+      target.textContent = el.value;
+    } else if (tag === "select") {
+      Array.from(el.options).forEach((option, n) => {
+        target.options[n].toggleAttribute("selected", option.selected);
+      });
+    } else if (el.type === "file") {
+      const names = Array.from(el.files || [], (file) => file.name).join(", ");
+      if (names) target.setAttribute("%s", names);
+    } else if (!["checkbox", "radio", "password"].includes(el.type)) {
+      target.setAttribute("value", el.value);
+    }
+  });
+  return "<!DOCTYPE html>" + copy.outerHTML;
+}
+"""
+    % ATTACHED_FILES_ATTR
+)

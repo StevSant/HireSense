@@ -1,3 +1,5 @@
+from unittest.mock import AsyncMock
+
 import httpx
 import pytest
 
@@ -332,3 +334,24 @@ async def test_client_sends_the_token_of_its_own_lease_on_every_call():
     await client.heartbeat("other")
     await client.aclose()
     assert [token for _, token in seen] == ["tok-1"] * 4 + [None]
+
+
+async def test_a_repeated_step_escalates_instead_of_looping():
+    """The page dropped the value: typing it again and again never helps."""
+    driver = _Driver()
+    fill = {"kind": "fill_fields", "fills": [{"selector": "#a", "value": "one"}]}
+    client = _Client([fill] * 5)
+    await AgentLoop(client, driver, max_steps=5, submit_settle_ms=0).run(_attempt())
+    assert driver.calls.count(("fill", "#a", "one")) == 1
+    assert client.completed[0] == "escalated"
+    assert "did not keep" in client.completed[1]["reason"]
+
+
+async def test_a_missing_pdf_escalates_instead_of_submitting_without_it():
+    driver = _Driver()
+    client = _Client([{"kind": "upload_file", "selector": "#cv", "artifact": "cv"}])
+    client.artifact = AsyncMock(return_value=None)
+    await AgentLoop(client, driver, max_steps=5, submit_settle_ms=0).run(_attempt())
+    assert not any(call[0] == "upload" for call in driver.calls)
+    assert client.completed[0] == "escalated"
+    assert "cv PDF" in client.completed[1]["reason"]

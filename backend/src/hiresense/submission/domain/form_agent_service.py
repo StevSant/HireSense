@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import unicodedata
 
 from hiresense.applications.domain import match_canonical_key
 from hiresense.submission.domain.agent_action import (
@@ -29,8 +30,19 @@ _SUBMIT_TYPES = frozenset({"submit", "button"})
 _SUBMIT_LABEL_HINTS = ("submit", "apply", "send application", "enviar", "postular")
 
 
+# Labels that can only be the final submit, unlike "Apply", which Greenhouse also
+# puts on a button that merely scrolls to the form, and Lever on "Apply with LinkedIn".
+_FINAL_SUBMIT_HINTS = ("submit", "send application", "enviar")
+
+
+def _fold(text: str) -> str:
+    """Lowercase without accents, so "Currículum" matches "curriculum"."""
+    decomposed = unicodedata.normalize("NFKD", text.casefold())
+    return "".join(char for char in decomposed if not unicodedata.combining(char))
+
+
 def _is_cv_input(field: FormField) -> bool:
-    label = field.label.casefold()
+    label = _fold(field.label)
     return field.field_type == "file" and any(h in label for h in _CV_LABEL_HINTS)
 
 
@@ -40,12 +52,16 @@ def _is_letter_input(field: FormField) -> bool:
 
 
 def _find_submit(observation: PageObservation) -> FormField | None:
-    for field in observation.fields:
-        if field.field_type in _SUBMIT_TYPES and any(
-            hint in field.label.casefold() for hint in _SUBMIT_LABEL_HINTS
-        ):
+    candidates = [
+        field
+        for field in observation.fields
+        if field.field_type in _SUBMIT_TYPES
+        and any(hint in field.label.casefold() for hint in _SUBMIT_LABEL_HINTS)
+    ]
+    for field in candidates:
+        if any(hint in field.label.casefold() for hint in _FINAL_SUBMIT_HINTS):
             return field
-    return None
+    return candidates[0] if candidates else None
 
 
 class FormAgentService:
@@ -182,6 +198,18 @@ class FormAgentService:
         return FillFieldsAction(fills=[by_selector[f.selector] for f in residual])
 
     def _finish(self, observation: PageObservation, context: AgentContext) -> AgentAction:
+        missing = [
+            f
+            for f in observation.fields
+            if f.field_type == "file" and f.required and not f.is_filled
+        ]
+        if missing:
+            labels = "; ".join(f.label or f.selector for f in missing)
+            return EscalateAction(
+                reason=f"A required file is not attached: {labels}",
+                fields=[f.selector for f in missing],
+            )
+
         submit = _find_submit(observation)
         if submit is not None:
             return SubmitAction(selector=submit.selector, dry_run=self._dry_run)

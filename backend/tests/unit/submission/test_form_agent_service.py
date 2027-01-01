@@ -1,3 +1,5 @@
+import pytest
+
 from hiresense.submission.domain import (
     AgentContext,
     AnswerSource,
@@ -294,3 +296,36 @@ async def test_page_with_only_a_non_submit_button_reports_no_fields():
     action = await _svc().next_action(observation=obs, context=_ctx())
     assert isinstance(action, EscalateAction)
     assert "no form fields were detected" in action.reason.lower()
+
+
+def _control(label, field_type="button", selector=None):
+    return FormField(selector=selector or f"#{label}", label=label, field_type=field_type)
+
+
+@pytest.mark.parametrize("decoy", ["Apply", "Apply with LinkedIn"])
+async def test_submit_prefers_the_final_button_over_an_earlier_apply(decoy):
+    """Greenhouse's top "Apply" only scrolls; Lever's leaves for LinkedIn."""
+    obs = _obs([_control(decoy), _control("Submit application", "submit", "#final")])
+    action = await _svc().next_action(observation=obs, context=_ctx())
+    assert isinstance(action, SubmitAction)
+    assert action.selector == "#final"
+
+
+async def test_accented_cv_label_requests_the_upload():
+    obs = _obs([FormField(selector="#cv", label="Currículum*", field_type="file", required=True)])
+    action = await _svc().next_action(observation=obs, context=_ctx(needs_cv_upload=True))
+    assert isinstance(action, UploadFileAction)
+    assert action.artifact == "cv"
+
+
+async def test_never_submits_with_a_required_file_missing():
+    obs = _obs(
+        [
+            FormField(selector="#t", label="Transcript", field_type="file", required=True),
+            _control("Submit application", "submit"),
+        ]
+    )
+    action = await _svc().next_action(observation=obs, context=_ctx(needs_cv_upload=True))
+    assert isinstance(action, EscalateAction)
+    assert "Transcript" in action.reason
+    assert action.fields == ["#t"]

@@ -103,3 +103,28 @@ def test_empty_html_is_handled():
     obs = serialize_dom("", url="https://x.test")
     assert obs["fields"] == []
     assert obs["captcha_detected"] is False
+
+
+_GREENHOUSE_UPLOAD = """
+<div role="group" aria-labelledby="upload-label-resume" aria-required="true">
+  <div id="upload-label-resume">Resume/CV<span>*</span></div>
+  <button type="button">Attach</button>
+  <label for="resume">Attach</label><input id="resume" type="file"{attached}>
+</div>
+"""
+
+
+def test_upload_is_described_by_its_group_not_by_attach():
+    """Greenhouse labels the input "Attach"; the group says what goes there."""
+    obs = serialize_dom(_GREENHOUSE_UPLOAD.format(attached=""), url="https://x.test")
+    (field,) = [f for f in obs["fields"] if f["field_type"] == "file"]
+    assert field["label"] == "Resume/CV *"
+    assert field["required"] is True
+    assert field["current_value"] is None
+
+
+def test_an_attached_file_counts_as_filled():
+    html = _GREENHOUSE_UPLOAD.format(attached=' data-hiresense-files="cv.pdf"')
+    obs = serialize_dom(html, url="https://x.test")
+    (field,) = [f for f in obs["fields"] if f["field_type"] == "file"]
+    assert field["current_value"] == "cv.pdf"

@@ -69,6 +69,7 @@ class AgentLoop:
         attempt_id = attempt["id"]
         await self._driver.goto(attempt["target_url"])
 
+        previous: dict | None = None
         for step in range(self._max_steps):
             observation = serialize_dom(
                 await self._driver.html(),
@@ -98,6 +99,13 @@ class AgentLoop:
                 if kind == "submit":
                     await self._submit(attempt_id, action, observed)
                     return
+                if kind in ("fill_fields", "upload_file") and action == previous:
+                    raise TargetVerificationError(
+                        str(action.get("selector") or action["fills"][0]["selector"]),
+                        "The page did not keep what the agent entered, so it asked "
+                        "for the same step twice",
+                    )
+                previous = action
                 await self._perform(attempt, action, observed)
             except TargetVerificationError as exc:
                 await self._escalate(attempt_id, exc)
@@ -217,9 +225,14 @@ class AgentLoop:
             await self._driver.goto(action["url"])
         elif kind == "upload_file":
             path = await self._client.artifact(attempt["application_id"], action["artifact"])
-            if path:
-                await self._verify_target(action["selector"], observed)
-                await self._driver.upload(action["selector"], path)
+            if not path:
+                raise TargetVerificationError(
+                    action["selector"],
+                    f"The {action['artifact']} PDF for this application could not be "
+                    "downloaded, so there was nothing to attach",
+                )
+            await self._verify_target(action["selector"], observed)
+            await self._driver.upload(action["selector"], path)
         else:  # pragma: no cover - the union is closed server-side
             logger.warning("runner: unknown action %r", kind)
 

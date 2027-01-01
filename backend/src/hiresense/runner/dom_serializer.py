@@ -5,6 +5,7 @@ from typing import Any
 
 from bs4 import BeautifulSoup, Comment
 
+from hiresense.runner.live_html_script import ATTACHED_FILES_ATTR
 from hiresense.runner.normalize_field_type import normalize_field_type
 
 # Page text is only context for the model, never the whole document. A cap
@@ -235,8 +236,25 @@ def _selector_for(element: Any) -> str | None:
     return _css_path(element)
 
 
+def _upload_group(element: Any) -> Any | None:
+    """The labelled group around a file input, if the page has one.
+
+    Greenhouse labels the input itself just "Attach"; what it is for ("Resume/CV")
+    and whether it is required are only stated on this group.
+    """
+    if element.name != "input" or _field_type(element) != "file":
+        return None
+    return element.find_parent(attrs={"role": "group", "aria-labelledby": True})
+
+
 def _label_for(soup: BeautifulSoup, element: Any) -> str:
     """Resolve a field's visible label the way a human reads the form."""
+    group = _upload_group(element)
+    if group is not None:
+        title = soup.find(id=str(group["aria-labelledby"]).strip())
+        if title is not None:
+            return title.get_text(" ", strip=True)[:MAX_LABEL_CHARS]
+
     element_id = element.get("id")
     if element_id:
         label = soup.find("label", attrs={"for": element_id})
@@ -272,7 +290,17 @@ def _options(element: Any) -> list[str]:
     return [o.get_text(" ", strip=True) for o in element.find_all("option")]
 
 
+def _is_required(element: Any) -> bool:
+    return element.has_attr("required") or any(
+        str(node.get("aria-required") or "").casefold() == "true"
+        for node in (element, _upload_group(element))
+        if node is not None
+    )
+
+
 def _current_value(element: Any) -> str | None:
+    if _field_type(element) == "file":
+        return element.get(ATTACHED_FILES_ATTR) or None
     if element.name == "textarea":
         return element.get_text() or None
     if element.name == "select":
@@ -311,8 +339,7 @@ def serialize_dom(html: str, *, url: str, title: str = "") -> dict:
                 "selector": selector,
                 "label": label,
                 "field_type": normalize_field_type(field_type),
-                "required": element.has_attr("required")
-                or str(element.get("aria-required") or "").casefold() == "true",
+                "required": _is_required(element),
                 "options": _options(element),
                 "current_value": _current_value(element),
             }

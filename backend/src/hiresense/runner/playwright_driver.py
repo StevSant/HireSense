@@ -17,6 +17,7 @@ from hiresense.runner.dom_serializer import (
     TURNSTILE_FRAME_PATH,
     UNRENDERED_TURNSTILE_SELECTOR,
 )
+from hiresense.runner.live_html_script import LIVE_HTML_SCRIPT
 from hiresense.runner.target_fingerprint_script import TARGET_FINGERPRINT_SCRIPT
 
 logger = logging.getLogger(__name__)
@@ -63,7 +64,7 @@ class PlaywrightDriver:
         await self._page.goto(url, wait_until="domcontentloaded")
 
     async def html(self) -> str:
-        return await self._page.content()
+        return await self._page.evaluate(LIVE_HTML_SCRIPT)
 
     async def url(self) -> str:
         return self._page.url

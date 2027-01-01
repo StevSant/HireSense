@@ -83,9 +83,10 @@ routes are not even mounted.
 uv sync --extra agent
 uv run playwright install chromium
 
-# 2. Start YOUR Chrome with remote debugging, so the agent reuses your logged-in sessions
-#    Windows: "C:\Program Files\Google\Chrome\Application\chrome.exe" --remote-debugging-port=9222
-#    Linux:   google-chrome --remote-debugging-port=9222
+# 2. Start Chrome with remote debugging and its own profile folder. Chrome 136+ ignores
+#    the debugging port on the default profile, so log in to job sites once in this one.
+#    Windows: "C:\Program Files\Google\Chrome\Application\chrome.exe" --remote-debugging-port=9222 --user-data-dir="%LOCALAPPDATA%\hiresense-chrome"
+#    Linux:   google-chrome --remote-debugging-port=9222 --user-data-dir="$HOME/.hiresense-chrome"
 
 # 3. Drain the queue once (drive it from cron/Task Scheduler for a real cadence)
 uv run apply-agent

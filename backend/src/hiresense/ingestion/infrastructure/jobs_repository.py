@@ -131,6 +131,10 @@ class JobsRepository(SqlRepository):
         # date must reach stored rows or the age limit keeps judging the old one.
         if job.posted_date is not None:
             row.posted_date = job.posted_date
+        # Same for a renewed posting, which would otherwise be closed on its old
+        # expiry and reopened by the next fetch.
+        if job.expiry_date is not None:
+            row.expiry_date = job.expiry_date
         # Same for the facts a board states about a posting, such as its applicant count.
         if job.source_metadata:
             row.source_metadata = dict(job.source_metadata)

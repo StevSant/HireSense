@@ -57,6 +57,8 @@ class InMemoryJobsRepository:
             updates["status"] = "open"
         if job.posted_date is not None:
             updates["posted_date"] = job.posted_date
+        if job.expiry_date is not None:
+            updates["expiry_date"] = job.expiry_date
         if job.source_metadata:
             updates["source_metadata"] = dict(job.source_metadata)
         if job.url and job.url != existing.url:

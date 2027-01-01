@@ -1,10 +1,15 @@
 from __future__ import annotations
 
-from email.utils import parsedate_to_datetime
 from typing import Any
 
 from hiresense.ingestion.domain.html_stripper import strip_html
 from hiresense.ingestion.domain.models import RawJobListing
+from hiresense.ingestion.domain.normalizers._import_fields import (
+    normalize_employment_type,
+    parse_posted_date,
+)
+from hiresense.ingestion.domain.normalizers.countries_from_flags import countries_from_flags
+from hiresense.ingestion.domain.normalizers.split_sentence_list import split_sentence_list
 
 
 class WeWorkRemotelyNormalizer:
@@ -12,17 +17,9 @@ class WeWorkRemotelyNormalizer:
         d = raw.raw_data
         title_raw = d.get("title", "")
         company, title = _split_title(title_raw)
-        posted_date = None
-        published = d.get("published", "")
-        if published:
-            try:
-                posted_date = parsedate_to_datetime(published)
-            except (ValueError, TypeError):
-                pass
         region = d.get("region", "")
         location = region if region else "Remote"
-        skills_raw = d.get("skills", "")
-        skills = [s.strip() for s in skills_raw.split(",") if s.strip()] if skills_raw else []
+        skills = split_sentence_list(d.get("skills", ""))
         category = d.get("category", "")
         if category and category not in skills:
             skills.append(category)
@@ -32,10 +29,15 @@ class WeWorkRemotelyNormalizer:
             "description": strip_html(d.get("summary", "")),
             "skills": skills,
             "location": location,
+            # Set when the job takes candidates from these countries only, even
+            # though its region still says "Anywhere in the World".
+            "countries": countries_from_flags(d.get("country", "")),
+            "employment_type": normalize_employment_type(d.get("type") or None),
             "salary_range": None,
             "url": d.get("link", ""),
             "language": "en",
-            "posted_date": posted_date,
+            "posted_date": parse_posted_date(d.get("published")),
+            "expiry_date": parse_posted_date(d.get("expires_at")),
         }
 
 

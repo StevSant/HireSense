@@ -535,3 +535,19 @@ def test_upsert_follows_a_posting_whose_link_moved(repo, in_memory):
     assert stored.url == stored.apply_url == "https://jobs.lever.co/acme/new"
     assert stored.application_method == ApplicationMethod.ATS_FORM
     assert stored.ats_type == "lever"
+
+
+def test_reingesting_a_renewed_job_moves_its_expiry(repo):
+    now = datetime(2026, 12, 31, tzinfo=timezone.utc)
+    repo.upsert(_job("a", source_id="n1", expiry_date=now - timedelta(days=1)))
+    repo.upsert(_job("b", source_id="n1", expiry_date=now + timedelta(days=30)))
+
+    assert repo.close_expired(now) == []
+
+
+def test_reingesting_without_an_expiry_keeps_the_stored_one(repo):
+    now = datetime(2026, 12, 31, tzinfo=timezone.utc)
+    repo.upsert(_job("a", source_id="n1", expiry_date=now - timedelta(days=1)))
+    repo.upsert(_job("b", source_id="n1"))
+
+    assert repo.close_expired(now) == ["a"]

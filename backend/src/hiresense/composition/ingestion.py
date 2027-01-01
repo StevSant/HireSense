@@ -154,7 +154,11 @@ def build_ingestion(
             normalizers["hn_hiring"] = HNHiringNormalizer()
         elif source_name == "weworkremotely":
             sources.append(
-                WeWorkRemotelyAdapter(http_client=http_client, rss_url=s.weworkremotely_rss_url)
+                WeWorkRemotelyAdapter(
+                    http_client=http_client,
+                    rss_url=s.weworkremotely_rss_url,
+                    category_rss_urls=s.weworkremotely_category_rss_urls,
+                )
             )
             normalizers["weworkremotely"] = WeWorkRemotelyNormalizer()
         elif source_name == "getonboard":

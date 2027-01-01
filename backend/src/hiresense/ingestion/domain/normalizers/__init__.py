@@ -7,6 +7,9 @@ from hiresense.ingestion.domain.normalizers.arbeitnow_normalizer import Arbeitno
 from hiresense.ingestion.domain.normalizers.ashby_normalizer import AshbyNormalizer
 from hiresense.ingestion.domain.normalizers.crunchboard_normalizer import CrunchBoardNormalizer
 from hiresense.ingestion.domain.normalizers.dice_normalizer import DiceNormalizer
+from hiresense.ingestion.domain.normalizers.freshremoteroles_normalizer import (
+    FreshRemoteRolesNormalizer,
+)
 from hiresense.ingestion.domain.normalizers.generic_scraper_normalizer import (
     GenericScraperNormalizer,
 )
@@ -48,6 +51,7 @@ __all__ = [
     "CrunchBoardNormalizer",
     "CSVNormalizer",
     "DiceNormalizer",
+    "FreshRemoteRolesNormalizer",
     "GenericScraperNormalizer",
     "GetOnBoardNormalizer",
     "GlassdoorNormalizer",

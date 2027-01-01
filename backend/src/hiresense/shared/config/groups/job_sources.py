@@ -8,6 +8,20 @@ class JobSourcesSettings(BaseSettings):
     thejobsapi_base_url: str = "https://api.thejobsapi.com"
     thejobsapi_limit: int = Field(default=25, ge=1, le=100)
 
+    # FreshRemoteRoles RSS feed (fully remote jobs, no auth, off by default). It
+    # covers every profession, so directions narrow it to dev-relevant roles.
+    # An empty list keeps them all.
+    freshremoteroles_rss_url: str = "https://freshremoteroles.com/feeds/jobs.xml"
+    freshremoteroles_directions: list[str] = [
+        "engineering",
+        "data",
+        "devops",
+        "qa",
+        "security",
+        "design",
+        "product",
+    ]
+
     # Job source URLs
     remotive_api_url: str = "https://remotive.com/api/remote-jobs"
     jobicy_api_url: str = "https://jobicy.com/api/v2/remote-jobs"

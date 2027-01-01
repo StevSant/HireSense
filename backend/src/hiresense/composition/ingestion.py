@@ -15,6 +15,7 @@ from hiresense.ingestion.adapters import (
     CrunchBoardAdapter,
     CSVImportAdapter,
     DiceAdapter,
+    FreshRemoteRolesAdapter,
     GenericScraperAdapter,
     GetOnBoardAdapter,
     GlassdoorAdapter,
@@ -62,6 +63,7 @@ from hiresense.ingestion.domain.normalizers import (
     CrunchBoardNormalizer,
     CSVNormalizer,
     DiceNormalizer,
+    FreshRemoteRolesNormalizer,
     GenericScraperNormalizer,
     GetOnBoardNormalizer,
     GlassdoorNormalizer,
@@ -129,6 +131,15 @@ def build_ingestion(
                 TheJobsApiAdapter(http_client, s.thejobsapi_base_url, s.thejobsapi_limit)
             )
             normalizers["thejobsapi"] = TheJobsApiNormalizer()
+        elif source_name == "freshremoteroles":
+            sources.append(
+                FreshRemoteRolesAdapter(
+                    http_client=http_client,
+                    rss_url=s.freshremoteroles_rss_url,
+                    directions=s.freshremoteroles_directions,
+                )
+            )
+            normalizers["freshremoteroles"] = FreshRemoteRolesNormalizer()
         elif source_name == "csv":
             sources.append(CSVImportAdapter(import_dir=s.csv_import_dir))
             normalizers["csv"] = CSVNormalizer()

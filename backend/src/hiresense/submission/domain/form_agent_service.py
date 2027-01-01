@@ -13,9 +13,11 @@ from hiresense.submission.domain.agent_action import (
 )
 from hiresense.submission.domain.agent_context import AgentContext
 from hiresense.submission.domain.answer_source import AnswerSource
+from hiresense.submission.domain.choice_needs_candidate import choice_needs_candidate
 from hiresense.submission.domain.field_answer import FieldAnswer
 from hiresense.submission.domain.form_field import FormField
 from hiresense.submission.domain.grounding import enforce_grounding
+from hiresense.submission.domain.is_about_this_job import is_about_this_job
 from hiresense.submission.domain.page_observation import PageObservation
 from hiresense.submission.domain.ports.form_answer_port import FormAnswerPort
 
@@ -27,9 +29,13 @@ _LETTER_LABEL_HINTS = ("cover letter", "covering letter", "carta")
 
 # Field types that carry a submit control rather than a value.
 _SUBMIT_TYPES = frozenset({"submit", "button"})
-# Fields answered by choosing. The runner can only type and attach files, so a
-# required one goes to a human instead of getting text it does not accept.
+# Fields answered by choosing, not typing. The runner can pick from a dropdown;
+# a required checkbox is nearly always an agreement, and radio buttons are seen
+# one by one without their question, so those two go to a human.
 _CHOICE_TYPES = frozenset({"select", "combobox", "checkbox", "radio"})
+_DROPDOWN_TYPES = frozenset({"select", "combobox"})
+# Longer saved answers are prose, which may name another employer.
+_MAX_REUSED_CHARS = 120
 _SUBMIT_LABEL_HINTS = ("submit", "apply", "send application", "enviar", "postular")
 
 
@@ -65,6 +71,46 @@ def _find_submit(observation: PageObservation) -> FormField | None:
         if any(hint in field.label.casefold() for hint in _FINAL_SUBMIT_HINTS):
             return field
     return candidates[0] if candidates else None
+
+
+def _is_choosable(field: FormField) -> bool:
+    return (
+        field.field_type in _DROPDOWN_TYPES
+        and bool(field.options)
+        and not choice_needs_candidate(field.label, field.options)
+    )
+
+
+def _approved_answer(field: FormField, context: AgentContext) -> FieldAnswer | None:
+    """The candidate's own earlier answer to this exact question, if it still fits.
+
+    Long answers are left to the answerer to adapt, and a question about one
+    employer is never answered with what was said to another.
+    """
+    question = " ".join(field.label.split()).casefold()
+    if not question or is_about_this_job(field.label):
+        return None
+    for asked, reply in context.screening_answers:
+        if " ".join(asked.split()).casefold() != question:
+            continue
+        if field.field_type in _DROPDOWN_TYPES:
+            fits = reply in field.options
+        else:
+            fits = len(reply) <= _MAX_REUSED_CHARS
+        if fits:
+            return FieldAnswer(
+                selector=field.selector,
+                value=reply,
+                confidence=1.0,
+                source=AnswerSource.PROFILE,
+                rationale="the candidate answered this question before",
+            )
+    return None
+
+
+def _by_hand_reason(fields: list[FormField]) -> str:
+    labels = "; ".join(dict.fromkeys(f.label or f.selector for f in fields))
+    return f"Only you can answer these, on the employer's form: {labels}"
 
 
 class FormAgentService:
@@ -124,9 +170,29 @@ class FormAgentService:
         if deterministic:
             return FillFieldsAction(fills=deterministic)
 
-        residual = [f for f in unfilled if f.required and f.field_type != "file"]
-        if residual:
-            return await self._answer_residual(residual, context)
+        written = [f for f in unfilled if f.required and f.field_type != "file"]
+        residual = [f for f in written if not choice_needs_candidate(f.label, [])]
+        open_choices = [
+            f
+            for f in observation.fields
+            if f.field_type in _CHOICE_TYPES and f.required and not f.is_filled
+        ]
+        dropdowns = [f for f in open_choices if _is_choosable(f)]
+        by_hand = [
+            *(f for f in written if f not in residual),
+            *(f for f in open_choices if f not in dropdowns),
+        ]
+        known = [
+            answer
+            for field in [*residual, *dropdowns]
+            if (answer := _approved_answer(field, context)) is not None
+        ]
+        if known:
+            return FillFieldsAction(fills=known)
+        if residual or dropdowns:
+            return await self._answer_residual([*residual, *dropdowns], by_hand, context)
+        if by_hand:
+            return EscalateAction(reason=_by_hand_reason(by_hand))
 
         return self._finish(observation, context)
 
@@ -178,7 +244,7 @@ class FormAgentService:
         return fills
 
     async def _answer_residual(
-        self, residual: list[FormField], context: AgentContext
+        self, residual: list[FormField], by_hand: list[FormField], context: AgentContext
     ) -> AgentAction:
         answers = await self._answerer.answer(
             fields=residual,
@@ -186,24 +252,43 @@ class FormAgentService:
             prefill=context.prefill,
             claim_texts=context.claim_texts,
             screening_answers=context.screening_answers,
+            cv_text=context.cv_text,
         )
         answers = enforce_grounding(
             answers,
             prefill=context.prefill,
             claim_texts=context.claim_texts,
             job_text=context.job_text,
+            cv_text=context.cv_text,
+            screening_answers=context.screening_answers,
+            choices={f.selector: f for f in residual if f.field_type in _DROPDOWN_TYPES},
         )
 
         by_selector = {a.selector: a for a in answers}
-        weak = [
-            f.selector
+        unanswered = [
+            f
             for f in residual
             if f.selector not in by_selector or by_selector[f.selector].confidence < self._threshold
         ]
+        # A reply to these could not be saved for the retry, so do not ask for one.
+        one_off = [
+            f for f in unanswered if f.field_type in _DROPDOWN_TYPES and is_about_this_job(f.label)
+        ]
+        by_hand = [*one_off, *by_hand]
+        weak = [f.selector for f in unanswered if f not in one_off]
+        if by_hand and not weak:
+            return EscalateAction(reason=_by_hand_reason(by_hand))
         if weak:
+            reason = self._escalation_reason(residual, by_selector, weak)
             return EscalateAction(
-                reason=self._escalation_reason(residual, by_selector, weak),
+                reason=f"{reason}. {_by_hand_reason(by_hand)}" if by_hand else reason,
                 fields=weak,
+                # Confidence 0 means unsupported, so that text is not worth keeping.
+                drafts={
+                    s: by_selector[s].value
+                    for s in weak
+                    if s in by_selector and by_selector[s].confidence > 0
+                },
             )
         return FillFieldsAction(fills=[by_selector[f.selector] for f in residual])
 
@@ -218,18 +303,6 @@ class FormAgentService:
             return EscalateAction(
                 reason=f"A required file is not attached: {labels}",
                 fields=[f.selector for f in missing],
-            )
-
-        choices = [
-            f
-            for f in observation.fields
-            if f.field_type in _CHOICE_TYPES and f.required and not f.is_filled
-        ]
-        if choices:
-            labels = "; ".join(dict.fromkeys(f.label or f.selector for f in choices))
-            return EscalateAction(
-                reason=f"The agent cannot choose options yet. Finish this form by hand: {labels}",
-                fields=[f.selector for f in choices],
             )
 
         submit = _find_submit(observation)

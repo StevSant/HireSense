@@ -87,6 +87,35 @@ describe('QueueComponent', () => {
     expect(component.notice()).toContain('will not be asked again');
   });
 
+  it('offers the draft for editing and keeps an edit across a refresh', () => {
+    const row = { ...ESCALATED, evidence: { drafts: { 'Desired salary': 'Draft' } } };
+    const fixture = createAndLoad([row]);
+    const component = fixture.componentInstance;
+    component.toggle('att-1');
+    fixture.detectChanges();
+    expect(component.answerFor('att-1', 'Desired salary')).toBe('Draft');
+    expect(fixture.nativeElement.textContent).toContain('Drafted by the agent');
+
+    component.setAnswer('att-1', 'Desired salary', 'Mine');
+    component.load();
+    httpMock.expectOne('/api/submission/attempts?limit=50&status=escalated').flush([row]);
+    expect(component.answerFor('att-1', 'Desired salary')).toBe('Mine');
+  });
+
+  it('offers exactly the options of a dropdown question', () => {
+    const fixture = createAndLoad([
+      { ...ESCALATED, evidence: { options: { 'Desired salary': ['Yes', 'No'] } } },
+    ]);
+    fixture.componentInstance.toggle('att-1');
+    fixture.detectChanges();
+    const options = (fixture.nativeElement as HTMLElement).querySelectorAll('select option');
+    expect(Array.from(options, (o) => o.textContent?.trim())).toEqual([
+      'Choose an option',
+      'Yes',
+      'No',
+    ]);
+  });
+
   it('abandons an attempt and reloads', () => {
     const fixture = createAndLoad();
     const component = fixture.componentInstance;

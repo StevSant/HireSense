@@ -65,6 +65,7 @@ def build_submission(
         profile_service=profile_service,
         claim_service=claim_service,
         job_query=job_query,
+        cv_char_limit=s.cv_parse_char_limit,
     )
     provider = SubmissionProvider(service=service, repo=repo, context_builder=context_builder)
     return SubmissionBuild(provider=provider, service=service)

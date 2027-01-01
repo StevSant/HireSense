@@ -14,3 +14,6 @@ class FieldAnswer(BaseModel):
     confidence: float = Field(ge=0.0, le=1.0)
     source: AnswerSource
     rationale: str | None = None
+    # For a dropdown: the profile key the choice rests on. Checked by the
+    # grounding rule.
+    evidence: str | None = None

@@ -12,7 +12,11 @@ export interface SubmissionAttempt {
   attempt_no: number;
   escalation_reason: string | null;
   escalated_fields: string[];
-  evidence: Record<string, unknown>;
+  evidence: Record<string, unknown> & {
+    // Both keyed by question, for the review queue.
+    drafts?: Record<string, string>;
+    options?: Record<string, string[]>;
+  };
   created_at: string | null;
   finished_at: string | null;
 }

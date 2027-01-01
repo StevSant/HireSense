@@ -51,6 +51,7 @@ export class QueueComponent implements OnInit {
       .subscribe({
         next: (attempts) => {
           this.attempts.set(attempts);
+          this.offerDrafts(attempts);
           this.loading.set(false);
         },
         error: (err) => {
@@ -94,6 +95,27 @@ export class QueueComponent implements OnInit {
     return this.isPlaceholder(field)
       ? field.slice(UNLABELLED_FIELDS_QUESTION_PREFIX.length).trim()
       : field;
+  }
+
+  /** The agent's own unsent answer to a question, if it wrote one. */
+  draftFor(attempt: SubmissionAttempt, field: string): string {
+    return attempt.evidence?.drafts?.[field] ?? '';
+  }
+
+  /** The dropdown's options, or none when the question takes free text. */
+  optionsFor(attempt: SubmissionAttempt, field: string): string[] {
+    return attempt.evidence?.options?.[field] ?? [];
+  }
+
+  /** Start each answer from the agent's draft, without replacing anything typed. */
+  private offerDrafts(attempts: SubmissionAttempt[]): void {
+    this.answers.update((all) => {
+      const next = { ...all };
+      for (const attempt of attempts) {
+        next[attempt.id] = { ...(attempt.evidence?.drafts ?? {}), ...(all[attempt.id] ?? {}) };
+      }
+      return next;
+    });
   }
 
   canResume(attempt: SubmissionAttempt): boolean {

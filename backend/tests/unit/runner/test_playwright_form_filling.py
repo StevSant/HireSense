@@ -40,6 +40,7 @@ class _Driver(PlaywrightDriver):
         self._page = page
         self._challenge_settle_ms = 1000
         self._submit_confirm_ms = 1000
+        self._options_ms = 1000
 
 
 class _Client:
@@ -148,3 +149,60 @@ async def test_a_ticked_checkbox_and_a_dropdown_read_the_same_in_page_and_target
     assert box["current_value"] == "yes"
     assert dropdown["field_type"] == "combobox"
     assert (await driver.describe_target("#v"))["field_type"] == "combobox"
+
+
+# react-select's shape: the list exists only while open, and the choice is shown
+# in a sibling of the input, whose own value stays empty.
+_REACT_SELECT = """
+<label for="v">Visa?</label>
+<div class="select__control"><div id="shown"></div>
+  <input id="v" role="combobox" aria-required="true" style="opacity:0"></div>
+<div id="menu"></div>
+<script>
+  const input = document.getElementById("v");
+  const menu = document.getElementById("menu");
+  const close = () => { menu.innerHTML = ""; input.removeAttribute("aria-controls"); };
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") close();
+    if (e.key !== "ArrowDown") return;
+    input.setAttribute("aria-controls", "list");
+    menu.innerHTML = '<div id="list" role="listbox"><div role="option">Yes, now</div>'
+      + '<div role="option">Yes</div><div role="option">No</div></div>';
+    menu.querySelectorAll("[role=option]").forEach((o) => o.addEventListener("click", () => {
+      document.getElementById("shown").innerHTML =
+        '<div class="select__single-value">' + o.textContent + "</div>";
+      close();
+    }));
+  });
+</script>
+"""
+
+
+async def test_a_searchable_dropdown_is_read_and_chosen_exactly(page):
+    await page.set_content(_REACT_SELECT)
+    driver = _Driver(page)
+
+    async def chosen():
+        (field,) = serialize_dom(await driver.html(), url=_ORIGIN)["fields"]
+        return field["current_value"]
+
+    assert await driver.options("#v") == ["Yes, now", "Yes", "No"]
+    assert await page.locator("[role=listbox]").count() == 0
+    assert await chosen() is None
+
+    await driver.choose("#v", "Yes")
+    assert await chosen() == "Yes"
+
+    with pytest.raises(ValueError, match="0 options"):
+        await driver.choose("#v", "Perhaps")
+    assert await chosen() == "Yes"
+
+
+async def test_a_plain_dropdown_is_chosen_by_its_text(page):
+    await page.set_content(
+        "<select id='s'><option value=''>Select</option><option value='1'>No</option></select>"
+    )
+    driver = _Driver(page)
+    await driver.choose("#s", "No")
+    (field,) = serialize_dom(await driver.html(), url=_ORIGIN)["fields"]
+    assert field["current_value"] == "No"

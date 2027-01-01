@@ -19,7 +19,7 @@ class _Answerer:
         self.answers = answers or []
         self.calls = []
 
-    async def answer(self, *, fields, job_text, prefill, claim_texts, screening_answers):
+    async def answer(self, *, fields, **_grounding):
         self.calls.append([f.selector for f in fields])
         return self.answers
 
@@ -365,5 +365,164 @@ async def test_a_required_choice_goes_to_a_human_after_the_rest_is_filled(field_
     obs = _obs([choice, filled, _control("Submit application", "submit")])
     second = await _svc().next_action(observation=obs, context=ctx)
     assert isinstance(second, EscalateAction)
-    assert second.fields == ["#visa"]
+    assert second.fields == []
     assert "Visa sponsorship?" in second.reason
+
+
+def _visa(**kw):
+    base = dict(
+        selector="#visa",
+        label="Do you require visa sponsorship?",
+        field_type="combobox",
+        required=True,
+        options=["Yes", "No"],
+    )
+    return FormField(**{**base, **kw})
+
+
+def _choice(**kw):
+    base = dict(
+        selector="#visa",
+        value="Yes",
+        confidence=0.95,
+        source=AnswerSource.LLM,
+        evidence="requires_visa_sponsorship",
+    )
+    return FieldAnswer(**{**base, **kw})
+
+
+async def test_a_supported_dropdown_answer_is_chosen():
+    svc = _svc(_Answerer([_choice()]))
+    action = await svc.next_action(
+        observation=_obs([_visa()]), context=_ctx(prefill={"requires_visa_sponsorship": True})
+    )
+    assert isinstance(action, FillFieldsAction)
+    assert [(f.selector, f.value) for f in action.fills] == [("#visa", "Yes")]
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        _choice(value="Maybe"),
+        _choice(evidence=None),
+        _choice(evidence="willing_to_relocate"),
+        _choice(evidence="email"),
+        _choice(evidence="a sentence the candidate never wrote"),
+        _choice(value="No"),
+    ],
+    ids=[
+        "not-an-option",
+        "no-evidence",
+        "unknown-key",
+        "contact-detail",
+        "quote",
+        "contradicts-the-profile",
+    ],
+)
+async def test_an_unsupported_dropdown_answer_goes_to_a_human(answer):
+    action = await _svc(_Answerer([answer])).next_action(
+        observation=_obs([_visa()]),
+        context=_ctx(prefill={"requires_visa_sponsorship": True, "email": "a@b.c"}),
+    )
+    assert isinstance(action, EscalateAction)
+    assert action.fields == ["#visa"]
+    assert action.drafts == {}
+
+
+@pytest.mark.parametrize(
+    "kw",
+    [
+        dict(label="Agreement to Arbitrate", options=["I agree"]),
+        dict(label="Please choose", options=["I acknowledge the privacy policy"]),
+        dict(label="Gender", options=["Female", "Male"]),
+        dict(label="Género", options=["Femenino", "Masculino"]),
+        dict(label="Are you Hispanic/Latino?"),
+        dict(label="Country", options=[]),
+        dict(label="Code of Conduct", options=["I accept"]),
+        dict(label="How do you identify?", options=["Man", "Woman"]),
+        dict(label="Type your name to certify this", field_type="text", options=[]),
+    ],
+)
+async def test_agreements_and_demographics_are_never_answered(kw):
+    answerer = _Answerer([_choice()])
+    action = await _svc(answerer).next_action(
+        observation=_obs([_visa(**kw), _control("Submit application", "submit")]),
+        context=_ctx(prefill={"requires_visa_sponsorship": True}),
+    )
+    assert isinstance(action, EscalateAction)
+    assert kw["label"] in action.reason
+    assert answerer.calls == []
+
+
+async def test_an_unsure_answer_is_kept_as_a_draft():
+    essay = FormField(selector="#why", label="Why us?", field_type="textarea", required=True)
+    draft = _choice(selector="#why", value="Because of the mission.", confidence=0.5)
+    action = await _svc(_Answerer([draft])).next_action(observation=_obs([essay]), context=_ctx())
+    assert isinstance(action, EscalateAction)
+    assert action.drafts == {"#why": "Because of the mission."}
+
+
+async def test_answers_can_rest_on_the_cv():
+    years = FormField(selector="#y", label="Python since?", field_type="text", required=True)
+    answer = _choice(selector="#y", value="Since 2023", evidence=None)
+    svc = _svc(_Answerer([answer]))
+    without = await svc.next_action(observation=_obs([years]), context=_ctx())
+    assert isinstance(without, EscalateAction)
+    with_cv = await svc.next_action(
+        observation=_obs([years]), context=_ctx(cv_text="Python developer since 2023.")
+    )
+    assert isinstance(with_cv, FillFieldsAction)
+
+
+async def test_an_answer_the_candidate_gave_before_counts_as_evidence():
+    """Otherwise the same question came back from the review queue forever."""
+    salary = FormField(selector="#s", label="Salary?", field_type="text", required=True)
+    answer = _choice(selector="#s", value="70000 EUR", evidence=None)
+    action = await _svc(_Answerer([answer])).next_action(
+        observation=_obs([salary]), context=_ctx(screening_answers=[("Salary?", "70000 EUR")])
+    )
+    assert isinstance(action, FillFieldsAction)
+
+
+async def test_a_choice_the_candidate_made_in_the_review_queue_is_reused():
+    answerer = _Answerer()
+    action = await _svc(answerer).next_action(
+        observation=_obs([_visa()]),
+        context=_ctx(screening_answers=[("Do you require  visa sponsorship?", "No")]),
+    )
+    assert isinstance(action, FillFieldsAction)
+    assert [f.value for f in action.fills] == ["No"]
+    assert answerer.calls == []
+
+
+async def test_an_answer_about_one_employer_is_never_reused_for_another():
+    worked_here = _visa(label="Have you ever worked for this company?")
+    action = await _svc().next_action(
+        observation=_obs([worked_here]),
+        context=_ctx(screening_answers=[("Have you ever worked for this company?", "No")]),
+    )
+    assert isinstance(action, EscalateAction)
+    assert action.fields == []
+    assert "worked for this company" in action.reason
+
+
+async def test_agreements_still_stop_a_form_whose_other_answers_are_known():
+    agreement = _visa(selector="#agree", label="Agreement to Arbitrate", options=["I agree"])
+    action = await _svc(_Answerer([_choice()])).next_action(
+        observation=_obs([_visa(), agreement]),
+        context=_ctx(prefill={"requires_visa_sponsorship": True}),
+    )
+    assert isinstance(action, EscalateAction)
+    assert "Arbitrate" in action.reason
+
+
+@pytest.mark.parametrize(
+    ("value", "grounded"),
+    [("7", False), ("2017", False), ("no", False), ("Since 2017", True)],
+)
+async def test_the_cv_does_not_support_a_lone_number_or_yes_no(value, grounded):
+    field = FormField(selector="#k", label="Kubernetes?", field_type="text", required=True)
+    action = await _svc(_Answerer([_choice(selector="#k", value=value)])).next_action(
+        observation=_obs([field]), context=_ctx(cv_text="Node developer since 2017")
+    )
+    assert isinstance(action, FillFieldsAction) is grounded

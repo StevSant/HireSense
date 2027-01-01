@@ -45,6 +45,8 @@ class EscalateAction(BaseModel):
     kind: Literal["escalate"] = "escalate"
     reason: str
     fields: list[str] = Field(default_factory=list)
+    # Answers the agent wrote but was not sure enough to use, by selector.
+    drafts: dict[str, str] = Field(default_factory=dict)
 
 
 class DoneAction(BaseModel):

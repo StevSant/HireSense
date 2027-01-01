@@ -34,10 +34,13 @@ class PlaywrightDriver:
     Install it with `uv sync --extra agent && uv run playwright install chromium`.
     """
 
-    def __init__(self, cdp_url: str, *, challenge_settle_ms: int, submit_confirm_ms: int) -> None:
+    def __init__(
+        self, cdp_url: str, *, challenge_settle_ms: int, submit_confirm_ms: int, options_ms: int
+    ) -> None:
         self._cdp_url = cdp_url
         self._challenge_settle_ms = challenge_settle_ms
         self._submit_confirm_ms = submit_confirm_ms
+        self._options_ms = options_ms
         self._playwright: Any = None
         self._browser: Any = None
         self._page: Any = None
@@ -80,6 +83,47 @@ class PlaywrightDriver:
 
     async def upload(self, selector: str, path: str) -> None:
         await self._page.set_input_files(selector, path)
+
+    async def options(self, selector: str) -> list[str]:
+        """The options a searchable dropdown offers, which it only lists when open."""
+        try:
+            return await self._open_options(selector)
+        finally:
+            await self._page.press(selector, "Escape")
+
+    async def choose(self, selector: str, value: str) -> None:
+        """Pick the option that reads exactly `value`, never the nearest one."""
+        if await self._page.locator(selector).evaluate("(el) => el.tagName") == "SELECT":
+            await self._page.select_option(selector, label=value, timeout=self._options_ms)
+            return
+        shown = await self._open_options(selector)
+        if shown.count(value) != 1:
+            await self._page.press(selector, "Escape")
+            raise ValueError(f"{shown.count(value)} options read {value!r}")
+        await self._listed(await self._listbox_id(selector)).nth(shown.index(value)).click()
+
+    async def _open_options(self, selector: str) -> list[str]:
+        # The keyboard, because a widget may cover its input with its own text.
+        await self._page.press(selector, "ArrowDown")
+        listbox_id = await self._listbox_id(selector)
+        if not listbox_id:
+            return []
+        listed = self._listed(listbox_id)
+        try:
+            await listed.first.wait_for(timeout=self._options_ms)
+        except Exception:  # noqa: BLE001 - a list that never loads has no options to offer
+            logger.info("runner: %r listed no options", selector)
+            return []
+        return [" ".join(text.split()) for text in await listed.all_inner_texts()]
+
+    async def _listbox_id(self, selector: str) -> str | None:
+        locator = self._page.locator(selector)
+        return await locator.get_attribute("aria-controls") or await locator.get_attribute(
+            "aria-owns"
+        )
+
+    def _listed(self, listbox_id: str | None) -> Any:
+        return self._page.locator(f'[id="{listbox_id}"] [role="option"]')
 
     async def text(self) -> str:
         return await self._page.inner_text("body")

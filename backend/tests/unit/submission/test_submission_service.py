@@ -1052,3 +1052,26 @@ def test_abandon_keeps_evidence_written_after_it_was_read():
 def test_abandon_of_a_missing_attempt_raises_not_found():
     with pytest.raises(AttemptNotFound):
         _svc().abandon(uuid.uuid4())
+
+
+async def test_an_escalation_keeps_drafts_and_options_until_it_is_resumed():
+    repo = _Repo()
+    action = EscalateAction(reason="unsure", fields=["#why", "#visa"], drafts={"#why": "Draft."})
+    svc = _svc(repo, _Agent(action))
+    attempt = _claimed(svc)
+    observation = PageObservation(
+        url="https://x.test",
+        title="",
+        fields=[
+            FormField(selector="#why", label="Why  us?", field_type="textarea"),
+            FormField(selector="#visa", label="Visa?", field_type="select", options=["Yes", "No"]),
+        ],
+    )
+    await svc.observe(attempt.id, observation, None, lease_token=_TOKEN)
+
+    stored = repo.get(attempt.id)
+    assert stored.escalated_fields == ["Why us?", "Visa?"]
+    assert stored.evidence == {"drafts": {"Why us?": "Draft."}, "options": {"Visa?": ["Yes", "No"]}}
+
+    resumed = await svc.resume(attempt.id, {"Why us?": "Mine.", "Visa?": "No"})
+    assert resumed.evidence == {}

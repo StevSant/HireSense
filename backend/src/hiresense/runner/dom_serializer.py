@@ -5,6 +5,7 @@ from typing import Any
 
 from bs4 import BeautifulSoup, Comment
 
+from hiresense.runner.chosen_option_attr import CHOSEN_OPTION_ATTR
 from hiresense.runner.live_html_script import ATTACHED_FILES_ATTR
 from hiresense.runner.normalize_field_type import normalize_field_type
 
@@ -316,6 +317,8 @@ def _chosen_radio_value(element: Any) -> str | None:
 def _current_value(element: Any) -> str | None:
     if _field_type(element) == "file":
         return element.get(ATTACHED_FILES_ATTR) or None
+    if _field_type(element) == "combobox":
+        return element.get(CHOSEN_OPTION_ATTR) or element.get("value") or None
     if _field_type(element) == "checkbox":
         return (element.get("value") or "on") if element.has_attr("checked") else None
     if _field_type(element) == "radio":

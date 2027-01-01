@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from hiresense.applications.domain import tex_to_text
 from hiresense.profile.domain import build_prefill
 from hiresense.submission.domain import AgentContext
 
@@ -24,10 +25,12 @@ class AttemptContextBuilder:
         profile_service: Any,
         claim_service: Any = None,
         job_query: Any = None,
+        cv_char_limit: int = 20000,
     ) -> None:
         self._profiles = profile_service
         self._claims = claim_service
         self._jobs = job_query
+        self._cv_char_limit = cv_char_limit
 
     async def build(self, attempt: Any) -> AgentContext:
         profile = await self._profiles.get_current_profile()
@@ -52,11 +55,16 @@ class AttemptContextBuilder:
             except Exception:  # noqa: BLE001 - a missing job must not block the run
                 logger.exception("submission: could not load job %r", attempt.job_id)
 
+        raw_cv = (profile.raw_tex or "") if profile is not None else ""
+        # A CV parsed from a PDF is plain text already, where "%" is not a comment.
+        cv_text = tex_to_text(raw_cv) if "\\begin{" in raw_cv else raw_cv
+
         return AgentContext(
             prefill=prefill,
             claim_texts=claim_texts,
             screening_answers=screening,
             job_text=job_text,
+            cv_text=" ".join(cv_text.split())[: self._cv_char_limit],
             needs_cv_upload=True,
             needs_letter_upload=True,
         )

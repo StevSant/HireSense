@@ -37,6 +37,8 @@ BATCH_FEATURE_KEYS: frozenset[str] = frozenset(
         "match_dimension_scorer",
         # One reply holds the critique, the questions and a full script.
         "pitch_coach",
+        # Every edit to the CV, each with its original text, in one JSON object.
+        "cv_optimizer",
     }
 )
 

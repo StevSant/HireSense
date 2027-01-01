@@ -8,11 +8,11 @@ from hiresense.applications.domain.field_fill import FieldFill
 # shared map serves all of them; per-ATS overrides can be layered on later.
 _LABEL_PATTERNS: dict[str, list[str]] = {
     "first_name": ["first name"],
-    "last_name": ["last name"],
+    "last_name": ["last name", "apellido"],
     "full_name": ["full name"],
     "preferred_name": ["preferred name", "preferred first name"],
-    "email": ["email", "e-mail"],
-    "phone": ["phone", "mobile", "telephone"],
+    "email": ["email", "e-mail", "correo electr"],
+    "phone": ["phone", "mobile", "telephone", "teléfono", "telefono"],
     "location": ["location", "city", "current location", "where are you"],
     "linkedin_url": ["linkedin"],
     "github_url": ["github"],

@@ -176,4 +176,7 @@ class IngestionSettings(BaseSettings):
         "this position is no longer available",
         "ya no está disponible",
         "esta oferta ya no está disponible",
+        # Workday answers 200 for a removed posting; only this inline script flag
+        # tells it apart from a live one (which carries "postingAvailable: true").
+        "postingavailable: false",
     ]

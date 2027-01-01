@@ -1,10 +1,13 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from hiresense.submission.domain.answer_source import AnswerSource
+from hiresense.submission.domain.choice_is_supported import choice_is_supported
 from hiresense.submission.domain.field_answer import FieldAnswer
+from hiresense.submission.domain.form_field import FormField
 
 # An answer longer than this is not a screening response, it is a runaway
 # generation. Forms that genuinely want an essay still fit comfortably.
@@ -79,13 +82,26 @@ def _boolean_haystack(prefill: dict[str, Any]) -> set[str]:
     return words
 
 
-def _is_grounded(value: str, haystack: str, boolean_words: set[str]) -> bool:
+def _is_grounded(value: str, haystack: str, cv_text: str, boolean_words: set[str]) -> bool:
     normalized = _normalize(value)
     if not normalized:
         return False
     if normalized in boolean_words:
         return True
-    return normalized in haystack
+    # Whole words only: "7" is not in "2017", nor "no" in "node".
+    if f" {normalized} " in f" {haystack} ":
+        return True
+    # A CV is full of numbers, so one on its own matches by accident.
+    return " " in normalized and f" {normalized} " in f" {cv_text} "
+
+
+def _choice_problem(answer: FieldAnswer, field: FormField, prefill: dict[str, Any]) -> str | None:
+    """Why a dropdown choice cannot be trusted, or None when it can."""
+    if answer.value not in field.options:
+        return "the page does not offer this option"
+    if not choice_is_supported(field.label, answer.value, (answer.evidence or "").strip(), prefill):
+        return "nothing in the profile answers this question with this option"
+    return None
 
 
 def enforce_grounding(
@@ -94,6 +110,9 @@ def enforce_grounding(
     prefill: dict[str, Any],
     claim_texts: list[str],
     job_text: str,
+    cv_text: str = "",
+    screening_answers: Sequence[tuple[str, str]] = (),
+    choices: Mapping[str, FormField] | None = None,
 ) -> list[FieldAnswer]:
     """Demote any generated answer not traceable to the candidate's own data.
 
@@ -101,9 +120,13 @@ def enforce_grounding(
     fabricates credentials under someone's name, and it is deliberately not
     configurable. A model may write prose freely, but every checkable fact it
     asserts -- a number, a date, a yes/no, a credential, a contact detail --
-    must already appear in the candidate's profile, in a verified claim, or in
-    the job posting itself. Anything else is forced to zero confidence, which
-    the confidence gate then turns into an escalation to the human.
+    must already appear in the candidate's profile or CV, in a verified claim,
+    in an answer they approved earlier, or in the job posting itself.
+    Anything else is forced to zero confidence, which the confidence gate then
+    turns into an escalation to the human.
+
+    `choices` holds the dropdowns by selector. A choice has a stricter rule: see
+    `choice_is_supported`.
 
     Answers sourced from the deterministic label map or straight from the
     profile are returned untouched: they are copies, not assertions.
@@ -112,9 +135,11 @@ def enforce_grounding(
         [
             *(_normalize(v) for v in prefill.values()),
             *(_normalize(t) for t in claim_texts),
+            *(_normalize(reply) for _question, reply in screening_answers),
             _normalize(job_text),
         ]
     )
+    cv_words = _normalize(cv_text)
     boolean_words = _boolean_haystack(prefill)
 
     validated: list[FieldAnswer] = []
@@ -129,7 +154,11 @@ def enforce_grounding(
             reason = "empty answer"
         elif len(value) > MAX_ANSWER_CHARS:
             reason = f"answer exceeds {MAX_ANSWER_CHARS} characters"
-        elif _is_factual(answer, value) and not _is_grounded(value, haystack, boolean_words):
+        elif choices is not None and answer.selector in choices:
+            reason = _choice_problem(answer, choices[answer.selector], prefill)
+        elif _is_factual(answer, value) and not _is_grounded(
+            value, haystack, cv_words, boolean_words
+        ):
             reason = "value is not supported by the profile, a verified claim, or the job posting"
 
         if reason is None:

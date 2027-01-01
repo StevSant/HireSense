@@ -366,3 +366,36 @@ async def test_steps_that_undo_each_other_escalate_instead_of_looping():
     await AgentLoop(client, driver, max_steps=10, submit_settle_ms=0).run(_attempt())
     assert driver.calls.count(("fill", "#a", "x")) == 1
     assert client.completed[0] == "escalated"
+
+
+_DROPDOWN_PAGE = (
+    '<body><label for="v">Visa?</label>'
+    '<input id="v" role="combobox" aria-required="true">'
+    '<label for="o">Optional</label><input id="o" role="combobox">'
+    '<button id="go" type="submit">Submit application</button></body>'
+)
+
+
+async def test_options_of_required_dropdowns_are_read_once_and_sent():
+    driver = _Driver(_DROPDOWN_PAGE)
+    driver.options = AsyncMock(return_value=["Yes", "No"])
+    driver.choose = AsyncMock()
+    fill = {"kind": "fill_fields", "fills": [{"selector": "#v", "value": "No"}]}
+    client = _Client([fill, {"kind": "submit", "selector": "#go", "dry_run": True}])
+    await AgentLoop(client, driver, max_steps=5, submit_settle_ms=0).run(_attempt())
+    sent = {f["selector"]: f["options"] for f in client.observations[0]["fields"]}
+    assert sent["#v"] == ["Yes", "No"]
+    assert sent["#o"] == []
+    driver.options.assert_awaited_once_with("#v")
+    driver.choose.assert_awaited_once_with("#v", "No")
+    assert not any(call[0] == "fill" for call in driver.calls)
+
+
+async def test_an_option_that_cannot_be_chosen_escalates():
+    driver = _Driver(_DROPDOWN_PAGE)
+    driver.options = AsyncMock(side_effect=RuntimeError("no list"))
+    driver.choose = AsyncMock(side_effect=ValueError("0 options"))
+    client = _Client([{"kind": "fill_fields", "fills": [{"selector": "#v", "value": "No"}]}])
+    await AgentLoop(client, driver, max_steps=5, submit_settle_ms=0).run(_attempt())
+    assert client.completed[0] == "escalated"
+    assert "could not be chosen" in client.completed[1]["reason"]

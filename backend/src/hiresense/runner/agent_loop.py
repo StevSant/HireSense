@@ -70,6 +70,7 @@ class AgentLoop:
         await self._driver.goto(attempt["target_url"])
 
         entered: set[tuple[str, str]] = set()
+        known_options: dict[str, list[str]] = {}
         for step in range(self._max_steps):
             observation = serialize_dom(
                 await self._driver.html(),
@@ -81,6 +82,8 @@ class AgentLoop:
             # so a challenge rendered there still stops the run.
             if not observation["captcha_detected"] and await self._challenge_present():
                 observation["captcha_detected"] = True
+            if not observation["captcha_detected"]:
+                await self._add_options(observation, known_options)
             observed = self._index_fields(observation)
             action = await self._client.observe(attempt_id, observation)
             kind = action.get("kind")
@@ -109,6 +112,8 @@ class AgentLoop:
                     )
                 # A click may open another page that reuses the same selectors.
                 entered = set() if kind == "click" else entered | entries
+                if kind in ("click", "navigate"):
+                    known_options = {}
                 await self._perform(attempt, action, observed)
             except TargetVerificationError as exc:
                 await self._escalate(attempt_id, exc)
@@ -134,6 +139,38 @@ class AgentLoop:
         except Exception:  # noqa: BLE001 - unverified means escalate, not proceed
             logger.exception("runner: challenge probe failed; escalating to be safe")
             return True
+
+    async def _add_options(self, observation: dict, known: dict[str, list[str]]) -> None:
+        """Write in the options of required dropdowns that list them only when open.
+
+        Each dropdown is opened once per page. One that cannot be read is sent
+        without options, which leaves it to the candidate.
+        """
+        for field in observation["fields"]:
+            if field["field_type"] != "combobox" or not field["required"]:
+                continue
+            if field["current_value"] or field["options"]:
+                continue
+            selector = field["selector"]
+            if selector not in known:
+                try:
+                    known[selector] = await self._driver.options(selector)
+                except Exception:  # noqa: BLE001 - unreadable means ask the candidate
+                    logger.exception("runner: could not read the options of %r", selector)
+                    known[selector] = []
+            field["options"] = known[selector]
+
+    async def _enter(self, selector: str, value: str, field_type: str) -> None:
+        if field_type not in ("select", "combobox"):
+            await self._driver.fill(selector, value)
+            return
+        try:
+            await self._driver.choose(selector, value)
+        except Exception as exc:  # noqa: BLE001 - not chosen means escalate, not guess
+            logger.exception("runner: could not choose an option in %r", selector)
+            raise TargetVerificationError(
+                selector, f"The option {value!r} could not be chosen in this dropdown"
+            ) from exc
 
     @staticmethod
     def _entries(action: dict) -> set[tuple[str, str]]:
@@ -229,7 +266,8 @@ class AgentLoop:
             # field can make a page re-render its neighbours.
             for fill in action.get("fills", []):
                 await self._verify_target(fill["selector"], observed)
-                await self._driver.fill(fill["selector"], fill["value"])
+                field_type = observed[fill["selector"]][0]["field_type"]
+                await self._enter(fill["selector"], fill["value"], field_type)
         elif kind == "click":
             await self._verify_target(action["selector"], observed)
             await self._driver.click(action["selector"])

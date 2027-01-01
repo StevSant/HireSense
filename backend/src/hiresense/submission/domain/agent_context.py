@@ -16,5 +16,8 @@ class AgentContext:
     claim_texts: list[str] = field(default_factory=list)
     screening_answers: list[tuple[str, str]] = field(default_factory=list)
     job_text: str = ""
+    # The candidate's own CV as plain text, never a tailored version: that one is
+    # generated, so it cannot be evidence for another generated answer.
+    cv_text: str = ""
     needs_cv_upload: bool = False
     needs_letter_upload: bool = False

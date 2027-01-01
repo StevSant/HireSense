@@ -23,4 +23,5 @@ class FormAnswerPort(Protocol):
         prefill: dict[str, object],
         claim_texts: list[str],
         screening_answers: list[tuple[str, str]],
+        cv_text: str = "",
     ) -> list[FieldAnswer]: ...

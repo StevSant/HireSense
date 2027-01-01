@@ -25,6 +25,8 @@ from hiresense.submission.domain.attempt_changed_while_resuming import (
 from hiresense.submission.domain.attempt_not_escalated import AttemptNotEscalated
 from hiresense.submission.domain.attempt_not_found import AttemptNotFound
 from hiresense.submission.domain.attempt_not_leased import AttemptNotLeased
+from hiresense.submission.domain.escalation_drafts_key import ESCALATION_DRAFTS_KEY
+from hiresense.submission.domain.escalation_options_key import ESCALATION_OPTIONS_KEY
 from hiresense.submission.domain.malformed_agent_action_reason import (
     MALFORMED_AGENT_ACTION_REASON,
 )
@@ -78,7 +80,13 @@ _RUNNER = "runner"
 # Markers describing the escalation being resumed; dropped on resume so a later
 # escalation of the same attempt is not judged by a stale one. The submit
 # checkpoint goes too: a confirmed re-submit starts a fresh run.
-_ESCALATION_MARKERS = (SUBMIT_CLICKED_KEY, _ESCALATED_BY_KEY, SUBMIT_INTENT_KEY)
+_ESCALATION_MARKERS = (
+    SUBMIT_CLICKED_KEY,
+    _ESCALATED_BY_KEY,
+    SUBMIT_INTENT_KEY,
+    ESCALATION_DRAFTS_KEY,
+    ESCALATION_OPTIONS_KEY,
+)
 
 # Why the lease sweep escalated an attempt whose runner died after its submit
 # checkpoint. The click may or may not have happened, and may or may not have
@@ -286,6 +294,10 @@ class SubmissionService:
                         "escalated_fields": self._questions(
                             action.fields, observation, reason=action.reason
                         ),
+                        "evidence": {
+                            **attempt.evidence,
+                            **self._review_help(action, observation),
+                        },
                         "finished_at": self._clock(),
                         "lease_expires_at": None,
                         "lease_token": None,
@@ -381,6 +393,22 @@ class SubmissionService:
         if fields and not questions:
             return [unlabelled_fields_question(reason)]
         return questions
+
+    @staticmethod
+    def _review_help(action: EscalateAction, observation: PageObservation | None) -> dict[str, Any]:
+        """Drafts and dropdown options for the review queue, keyed by question."""
+        drafts: dict[str, str] = {}
+        options: dict[str, list[str]] = {}
+        for field in observation.fields if observation else []:
+            question = " ".join(field.label.split())
+            if field.selector not in action.fields or not question:
+                continue
+            if field.selector in action.drafts:
+                drafts[question] = action.drafts[field.selector]
+            if field.options:
+                options[question] = list(field.options)
+        found = {ESCALATION_DRAFTS_KEY: drafts, ESCALATION_OPTIONS_KEY: options}
+        return {key: value for key, value in found.items() if value}
 
     def _record(self, attempt_id: uuid.UUID, action: AgentAction) -> None:
         kind, payload = self._describe(action)

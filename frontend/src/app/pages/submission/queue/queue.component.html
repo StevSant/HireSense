@@ -47,14 +47,34 @@
               </p>
 
               @for (field of attempt.escalated_fields; track field) {
-                <label class="attempt__field">
+                <label class="attempt__field" [htmlFor]="attempt.id + field">
                   <span class="attempt__label">{{ questionText(field) }}</span>
-                  <textarea
-                    rows="3"
-                    [ngModel]="answerFor(attempt.id, field)"
-                    (ngModelChange)="setAnswer(attempt.id, field, $event)"
-                    [name]="attempt.id + field"
-                  ></textarea>
+                  @if (optionsFor(attempt, field).length > 0) {
+                    <select
+                      [ngModel]="answerFor(attempt.id, field)"
+                      (ngModelChange)="setAnswer(attempt.id, field, $event)"
+                      [id]="attempt.id + field"
+                      [name]="attempt.id + field"
+                    >
+                      <option value="">Choose an option</option>
+                      @for (option of optionsFor(attempt, field); track $index) {
+                        <option [value]="option">{{ option }}</option>
+                      }
+                    </select>
+                  } @else {
+                    <textarea
+                      rows="3"
+                      [ngModel]="answerFor(attempt.id, field)"
+                      (ngModelChange)="setAnswer(attempt.id, field, $event)"
+                      [id]="attempt.id + field"
+                      [name]="attempt.id + field"
+                    ></textarea>
+                  }
+                  @if (draftFor(attempt, field)) {
+                    <span class="attempt__draft">
+                      Drafted by the agent. Check it and edit it before saving.
+                    </span>
+                  }
                 </label>
               }
 

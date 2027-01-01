@@ -53,6 +53,7 @@ class LLMFormAnswerer:
         prefill: dict[str, object],
         claim_texts: list[str],
         screening_answers: list[tuple[str, str]],
+        cv_text: str = "",
     ) -> list[FieldAnswer]:
         if not fields:
             return []
@@ -62,6 +63,7 @@ class LLMFormAnswerer:
             prefill=prefill,
             claim_texts=claim_texts,
             screening_answers=screening_answers,
+            cv_text=cv_text,
         )
         try:
             raw = await self._llm.complete(prompt, system=SYSTEM_PROMPT)
@@ -91,6 +93,7 @@ class LLMFormAnswerer:
                 confidence = float(item.get("confidence", 0.0))
             except (TypeError, ValueError):
                 confidence = 0.0
+            evidence = item.get("evidence")
             answers.append(
                 FieldAnswer(
                     selector=selector,
@@ -99,6 +102,7 @@ class LLMFormAnswerer:
                     confidence=min(max(confidence, 0.0), 1.0),
                     source=AnswerSource.LLM,
                     rationale=item.get("rationale"),
+                    evidence=evidence if isinstance(evidence, str) else None,
                 )
             )
         return answers

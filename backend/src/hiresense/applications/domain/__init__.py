@@ -20,6 +20,7 @@ from hiresense.applications.domain.ats_field_map import (
 )
 from hiresense.applications.domain.autofill_plan_view import AutofillPlanView
 from hiresense.applications.domain.field_fill import FieldFill
+from hiresense.applications.domain.keyword_report_service import tex_to_text
 from hiresense.applications.domain.models import (
     ApplicationCoverLetter,
     ApplicationCvOptimization,
@@ -57,4 +58,5 @@ __all__ = [
     "JobSnapshotView",
     "MatchView",
     "SkillExtractor",
+    "tex_to_text",
 ]

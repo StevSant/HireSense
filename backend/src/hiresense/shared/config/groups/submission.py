@@ -52,6 +52,9 @@ class SubmissionSettings(BaseSettings):
     # re-renders the form with errors must not be reported as submitted. Unless
     # the URL changed, the form's other fields must be gone too after this.
     apply_agent_submit_settle_ms: int = Field(default=1500, ge=100, le=30000)
+    # How long to wait for a dropdown on the form to list its options. One that
+    # lists none in time is left to the candidate.
+    apply_agent_options_ms: int = Field(default=2000, ge=100, le=30000)
     # Dry run: fill everything, capture evidence, but DO NOT click submit.
     # Ships ON. Turn off only after reviewing the audit tape of a few real runs.
     apply_agent_dry_run: bool = True

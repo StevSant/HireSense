@@ -106,8 +106,10 @@ uv run apply-agent
 
 - **Grounding is not configurable.** The agent may write prose freely, but any checkable
   fact it asserts — a number, a date, a yes/no, a credential, a contact detail — must already
-  appear in your profile, a verified claim, or the job posting. Anything else is forced to
-  zero confidence and escalates. See `submission/domain/grounding.py`.
+  appear in your profile, CV, a verified claim, or the job posting. Anything else is forced to
+  zero confidence and escalates. Dropdowns are stricter: the option must agree with a profile
+  value on the same topic (`choice_is_supported.py`) or be one you picked before. Agreements
+  and demographic questions always go to you (`choice_needs_candidate.py`). See `submission/domain/grounding.py`.
 - **The packet gate is unchanged.** `ApplyService.mark_applied` still refuses anything whose
   `ApplicationPacket` is not `approved` and `is_current()`. Auto-apply did not remove that
   gate; `PacketApprovingEnqueuer` just approves the packet when the deterministic quality

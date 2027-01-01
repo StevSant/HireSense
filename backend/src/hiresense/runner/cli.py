@@ -33,6 +33,7 @@ async def _drain() -> int:
             settings.apply_agent_cdp_url,
             challenge_settle_ms=settings.apply_agent_challenge_settle_ms,
             submit_confirm_ms=settings.apply_agent_submit_confirm_ms,
+            options_ms=settings.apply_agent_options_ms,
         )
         await driver.start()
         try:

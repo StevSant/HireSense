@@ -501,6 +501,8 @@ export const demoProfile: CandidateProfile = {
   github_url: 'https://example.com/alex-rivera/github',
   portfolio_url: 'https://example.com/alex-rivera',
   apply_profile: {
+    first_name: 'Alex',
+    last_name: 'Rivera',
     preferred_name: 'Alex',
     work_authorization: 'Authorized for remote contractor roles in the Americas',
     work_authorization_status: 'authorized',

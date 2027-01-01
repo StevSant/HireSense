@@ -6,6 +6,26 @@
   </p>
 
   <div class="apply-field">
+    <label for="ap-first-name">First name(s)</label>
+    <input
+      id="ap-first-name"
+      type="text"
+      [ngModel]="form().first_name"
+      (ngModelChange)="set('first_name', $event)"
+    />
+  </div>
+
+  <div class="apply-field">
+    <label for="ap-last-name">Last name(s)</label>
+    <input
+      id="ap-last-name"
+      type="text"
+      [ngModel]="form().last_name"
+      (ngModelChange)="set('last_name', $event)"
+    />
+  </div>
+
+  <div class="apply-field">
     <label for="ap-preferred-name">Preferred name</label>
     <input
       id="ap-preferred-name"

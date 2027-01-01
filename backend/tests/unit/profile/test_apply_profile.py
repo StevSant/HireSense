@@ -61,6 +61,33 @@ def test_build_prefill_single_word_name_has_no_last_name() -> None:
     assert "last_name" not in out
 
 
+def test_build_prefill_prefers_the_saved_first_and_last_names() -> None:
+    """No rule can tell where two given names end and two surnames begin."""
+    out = build_prefill(
+        _profile(
+            name="ANA MARIA PEREZ LOPEZ",
+            apply_profile=ApplyProfile(first_name=" Ana Maria ", last_name="Perez Lopez"),
+        )
+    )
+    assert out["first_name"] == "Ana Maria"
+    assert out["last_name"] == "Perez Lopez"
+    assert out["full_name"] == "Ana Maria Perez Lopez"
+
+
+def test_build_prefill_does_not_mix_a_saved_name_with_a_guessed_one() -> None:
+    out = build_prefill(
+        _profile(name="Ana Maria Perez Lopez", apply_profile=ApplyProfile(first_name="Ana Maria"))
+    )
+    assert out["first_name"] == "Ana Maria"
+    assert "last_name" not in out
+    assert out["full_name"] == "Ana Maria Perez Lopez"
+
+
+def test_build_prefill_splits_the_name_when_saved_names_are_blank() -> None:
+    out = build_prefill(_profile(apply_profile=ApplyProfile(first_name=" ", last_name=None)))
+    assert (out["first_name"], out["last_name"]) == ("Ada", "Lovelace")
+
+
 def test_build_prefill_includes_apply_profile_answers_with_types_preserved() -> None:
     profile = _profile(
         apply_profile=ApplyProfile(

@@ -15,6 +15,27 @@ def _put(out: dict[str, object], key: str, value: str | None) -> None:
         out[key] = cleaned
 
 
+def _put_names(out: dict[str, object], profile: CandidateProfile) -> None:
+    """Names as the candidate saved them, else the full name split at its first space.
+
+    A saved name is never combined with a guessed one: the guess may repeat part
+    of it, and a field left empty is asked about instead of sent wrong.
+    """
+    _put(out, "full_name", profile.name)
+    ap = profile.apply_profile
+    if ap is not None:
+        _put(out, "first_name", ap.first_name)
+        _put(out, "last_name", ap.last_name)
+    if "first_name" in out and "last_name" in out:
+        out["full_name"] = f"{out['first_name']} {out['last_name']}"
+    if "first_name" in out or "last_name" in out:
+        return
+
+    first, _, last = str(out.get("full_name", "")).partition(" ")
+    _put(out, "first_name", first)
+    _put(out, "last_name", last)
+
+
 def build_prefill(profile: CandidateProfile) -> dict[str, object]:
     """Map a CandidateProfile (+ its ApplyProfile answer bank) onto canonical
     application-form field keys, omitting anything we don't know.
@@ -24,14 +45,7 @@ def build_prefill(profile: CandidateProfile) -> dict[str, object]:
     """
     out: dict[str, object] = {}
 
-    full_name = (profile.name or "").strip()
-    if full_name:
-        out["full_name"] = full_name
-        first, _, last = full_name.partition(" ")
-        out["first_name"] = first
-        last = last.strip()
-        if last:
-            out["last_name"] = last
+    _put_names(out, profile)
 
     _put(out, "email", profile.email)
     _put(out, "phone", profile.phone)

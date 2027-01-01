@@ -3,6 +3,9 @@ import { ScreeningAnswer } from '@core/contracts/screening-answer.model';
 // One-per-person answer bank for application forms (Apply Assist). Mirrors the
 // backend ApplyProfile; sent to PUT /profile/apply-profile.
 export interface ApplyProfile {
+  // Optional while clients may still receive profiles saved before these fields.
+  first_name?: string | null;
+  last_name?: string | null;
   preferred_name: string | null;
   work_authorization: string | null;
   // Optional while clients may still receive profiles saved before this field

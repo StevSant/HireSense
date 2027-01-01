@@ -88,6 +88,22 @@ describe('ApplyProfileCardComponent', () => {
     expect(payload.screening_answers).toEqual([{ question: 'Q1', answer: 'A1' }]);
   });
 
+  it('saves first and last names trimmed, and shows saved ones', () => {
+    const fixture = mount();
+    const c = fixture.componentInstance;
+    c.set('first_name', ' Ana Maria ');
+    c.set('last_name', 'Perez Lopez');
+    c.save();
+
+    const payload = setApplyProfile.mock.calls[0][0];
+    expect(payload.first_name).toBe('Ana Maria');
+    expect(payload.last_name).toBe('Perez Lopez');
+
+    const reopened = mount(makeProfile({ apply_profile: payload }));
+    expect(reopened.componentInstance.form().first_name).toBe('Ana Maria');
+    expect(reopened.componentInstance.form().last_name).toBe('Perez Lopez');
+  });
+
   it('does not call the service when nothing changed', () => {
     const fixture = mount();
     fixture.componentInstance.save();

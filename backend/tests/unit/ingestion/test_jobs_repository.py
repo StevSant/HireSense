@@ -7,6 +7,7 @@ import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
+from hiresense.ingestion.domain.application_method import ApplicationMethod
 from hiresense.ingestion.domain.job_list_criteria import JobListCriteria
 from hiresense.ingestion.domain.models import NormalizedJob
 from hiresense.ingestion.domain.services import IngestionOrchestrator
@@ -509,3 +510,28 @@ def test_upsert_refreshes_board_facts_of_an_unchanged_job(repo, in_memory):
 
     assert result == UpsertResult.UNCHANGED
     assert store.list_all()[0].source_metadata == {"applicants": 12}
+
+
+@pytest.mark.parametrize("in_memory", [False, True])
+def test_upsert_follows_a_posting_whose_link_moved(repo, in_memory):
+    """Same identity and content, new link: keeping the old one strands the user."""
+    target = InMemoryJobsRepository() if in_memory else repo
+    old = _make_job(url="https://x/old").model_copy(update={"source_id": "group-1"})
+    moved = old.model_copy(
+        update={
+            "id": str(uuid.uuid4()),
+            "url": "https://jobs.lever.co/acme/new",
+            "apply_url": "https://jobs.lever.co/acme/new",
+            "application_method": ApplicationMethod.ATS_FORM,
+            "ats_type": "lever",
+        }
+    )
+    target.upsert(old)
+
+    assert target.upsert(moved) == UpsertResult.UNCHANGED
+
+    (stored,) = target.list_all()
+    assert stored.id == old.id
+    assert stored.url == stored.apply_url == "https://jobs.lever.co/acme/new"
+    assert stored.application_method == ApplicationMethod.ATS_FORM
+    assert stored.ats_type == "lever"

@@ -5,6 +5,7 @@ from hiresense.ingestion.adapters.auto_portal_adapter import AutoPortalAdapter
 from hiresense.ingestion.adapters.crunchboard import CrunchBoardAdapter
 from hiresense.ingestion.adapters.csv_import import CSVImportAdapter
 from hiresense.ingestion.adapters.dice import DiceAdapter
+from hiresense.ingestion.adapters.freshremoteroles import FreshRemoteRolesAdapter
 from hiresense.ingestion.adapters.generic_scraper_adapter import GenericScraperAdapter
 from hiresense.ingestion.adapters.getonboard import GetOnBoardAdapter
 from hiresense.ingestion.adapters.globant_adapter import GlobantAdapter
@@ -44,6 +45,7 @@ __all__ = [
     "CrunchBoardAdapter",
     "CSVImportAdapter",
     "DiceAdapter",
+    "FreshRemoteRolesAdapter",
     "GenericScraperAdapter",
     "GetOnBoardAdapter",
     "GlassdoorAdapter",

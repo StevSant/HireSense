@@ -59,6 +59,15 @@ class InMemoryJobsRepository:
             updates["posted_date"] = job.posted_date
         if job.source_metadata:
             updates["source_metadata"] = dict(job.source_metadata)
+        if job.url and job.url != existing.url:
+            updates.update(
+                {
+                    "url": job.url,
+                    "apply_url": job.apply_url,
+                    "application_method": job.application_method,
+                    "ats_type": job.ats_type,
+                }
+            )
         if changed:
             updates.update(
                 {

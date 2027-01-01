@@ -134,6 +134,13 @@ class JobsRepository(SqlRepository):
         # Same for the facts a board states about a posting, such as its applicant count.
         if job.source_metadata:
             row.source_metadata = dict(job.source_metadata)
+        # Same for a moved posting: a stale link sends the user, and the closure
+        # probe, to a dead page.
+        if job.url and job.url != row.url:
+            row.url = job.url
+            row.apply_url = job.apply_url
+            row.application_method = job.application_method.value
+            row.ats_type = job.ats_type
 
         changed = row.content_hash != new_hash
         changed_fields: dict[str, Any] = diff_job_fields(row, job) if changed else {}

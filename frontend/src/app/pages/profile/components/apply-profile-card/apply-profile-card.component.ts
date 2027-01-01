@@ -23,6 +23,8 @@ type WorkAuthorizationStatus = 'authorized' | 'requires_sponsorship' | 'unknown'
 type CareerLevel = NonNullable<ApplyProfile['career_level']>;
 
 interface ApplyProfileFormState {
+  first_name: string;
+  last_name: string;
   preferred_name: string;
   work_authorization: string;
   work_authorization_status: WorkAuthorizationStatus;
@@ -63,6 +65,8 @@ function sponsorshipRequirement(status: WorkAuthorizationStatus): boolean | null
 function snapshot(profile: CandidateProfile): ApplyProfileFormState {
   const ap = profile.apply_profile ?? null;
   return {
+    first_name: ap?.first_name ?? '',
+    last_name: ap?.last_name ?? '',
     preferred_name: ap?.preferred_name ?? '',
     work_authorization: ap?.work_authorization ?? '',
     work_authorization_status: authorizationStatus(ap),
@@ -113,6 +117,8 @@ export class ApplyProfileCardComponent {
 
   private empty(): ApplyProfileFormState {
     return {
+      first_name: '',
+      last_name: '',
       preferred_name: '',
       work_authorization: '',
       work_authorization_status: 'unknown',
@@ -161,6 +167,8 @@ export class ApplyProfileCardComponent {
     const years = state.years_of_experience.trim();
     const parsedYears = years ? Number.parseInt(years, 10) : NaN;
     return {
+      first_name: state.first_name.trim() || null,
+      last_name: state.last_name.trim() || null,
       preferred_name: state.preferred_name.trim() || null,
       work_authorization: state.work_authorization.trim() || null,
       work_authorization_status: state.work_authorization_status,

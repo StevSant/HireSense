@@ -18,6 +18,10 @@ class ApplyProfile(BaseModel):
     duplicated here.
     """
 
+    # As forms should show them. A full name cannot be split reliably ("Ana Maria
+    # Perez Lopez"), so build_prefill only guesses when neither is saved.
+    first_name: str | None = None
+    last_name: str | None = None
     preferred_name: str | None = None
     work_authorization: str | None = None
     work_authorization_status: WorkAuthorizationStatus = WorkAuthorizationStatus.UNKNOWN

@@ -224,6 +224,7 @@ def test_batched_features_get_the_batch_cap_not_the_default_or_classifier_cap() 
     svc = _service(row, {}, APIKeyCipher(""))
     assert svc.resolve("match_quick_scorer").extra_params["max_tokens"] == 6144
     assert svc.resolve("match_dimension_scorer").extra_params["max_tokens"] == 6144
+    assert svc.resolve("cv_optimizer").extra_params["max_tokens"] == 6144
     # A single-shot feature is unaffected by the batch tier.
     assert svc.resolve("seniority_scorer").extra_params["max_tokens"] == 2048
 

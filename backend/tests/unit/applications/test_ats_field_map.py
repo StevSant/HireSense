@@ -2,7 +2,11 @@ from __future__ import annotations
 
 import pytest
 
-from hiresense.applications.domain import FieldFill, build_autofill_plan
+from hiresense.applications.domain import (
+    FieldFill,
+    build_autofill_plan,
+    match_canonical_key,
+)
 
 
 @pytest.mark.parametrize("ats_type", [None, ""])
@@ -42,3 +46,21 @@ def test_plan_order_is_stable() -> None:
     plan = build_autofill_plan("ashby", prefill)
     # Stable label-map order, not insertion order of the prefill dict.
     assert [f.canonical_key for f in plan] == ["first_name", "email", "phone"]
+
+
+@pytest.mark.parametrize(
+    ("label", "key"),
+    [
+        ("Apellidos*", "last_name"),
+        ("Correo electrónico*", "email"),
+        ("Teléfono", "phone"),
+        ("Telefono", "phone"),
+    ],
+)
+def test_spanish_labels_match(label, key) -> None:
+    assert match_canonical_key(label) == key
+
+
+def test_bare_nombre_is_not_taken_for_the_first_name() -> None:
+    """It also starts "Nombre de la empresa" and "Nombre completo"."""
+    assert match_canonical_key("Nombre de la empresa") is None

@@ -139,6 +139,9 @@ class SubmissionClient:
             logger.exception("runner: could not download %s for %s", kind, application_id)
             return None
 
-        target = Path(tempfile.gettempdir()) / f"hiresense_{application_id}_{suffix}"
+        # The form shows the employer this file's name, so the application id
+        # goes in the folder and the file itself gets a plain name.
+        target = Path(tempfile.gettempdir()) / f"hiresense_{application_id}" / suffix
+        target.parent.mkdir(exist_ok=True)
         target.write_bytes(resp.content)
         return str(target)

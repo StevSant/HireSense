@@ -160,9 +160,9 @@ def test_one_chosen_radio_answers_its_whole_group():
 def test_hidden_helper_inputs_are_not_questions():
     """Greenhouse backs each required dropdown with an unlabelled, hidden input."""
     (field,) = _fields(
-        '<label for="v">Visa?*</label>'
+        '<body><label for="v">Visa?*</label>'
         '<div><input id="v" type="text" role="combobox" aria-required="true">'
-        '<input required tabindex="-1" aria-hidden="true" value=""></div>'
+        '<input required tabindex="-1" aria-hidden="true" value=""></div></body>'
     )
     assert field["selector"] == "#v"
     assert field["required"] is True

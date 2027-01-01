@@ -440,7 +440,7 @@
     [tracked]="isTracked(selectedJob()!.id)"
     [tracking]="isTracking(selectedJob()!.id)"
     (closed)="closeDetail()"
-    (track)="trackJob($event)"
+    (trackRequested)="trackJob($event)"
     (feedbackSubmitted)="onFeedback(selectedJob()!.id, $event)"
   />
 }
